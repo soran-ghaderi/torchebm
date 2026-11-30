@@ -97,9 +97,18 @@ def test_two_time_backbone_requires_s_and_t(backbone, prediction_type):
 
 @pytest.mark.parametrize("backbone", [mlp, dit])
 @pytest.mark.parametrize("prediction_type", TWO_TIME)
-def test_two_time_backbone_rejects_time_invariant(backbone, prediction_type):
-    with pytest.raises(ValueError, match="time_invariant"):
-        backbone(prediction_type=prediction_type, time_invariant=True)
+def test_time_invariant_two_time_backbone_embeds_the_interval_only(backbone, prediction_type):
+    torch.manual_seed(0)
+    model = _perturbed(backbone(prediction_type=prediction_type, time_invariant=True))
+    assert model.t_embedder is None
+    x = _input(model)
+    s, t = _times()
+    with torch.no_grad():
+        u = model(x, t, s=s)
+        shifted = model(x, t + 0.5, s=s + 0.5)
+    assert torch.allclose(u, shifted)
+    with pytest.raises(ValueError, match="takes no t_embedder"):
+        backbone(prediction_type=prediction_type, time_invariant=True, t_embedder=torch.nn.Linear(1, 8))
 
 
 def test_two_time_mlp_rejects_unconditional():
@@ -183,3 +192,35 @@ def test_two_time_backbone_compiles_without_graph_breaks(backbone):
     x, (s, t) = _input(model), _times()
     compiled = torch.compile(model, fullgraph=True)
     assert torch.allclose(compiled(x, t, s=s), model(x, t, s=s), atol=1e-12)
+
+
+@pytest.mark.parametrize("backbone", [mlp, dit])
+def test_max_time_holds_the_time_input(backbone):
+    torch.manual_seed(0)
+    model = _perturbed(backbone(max_time=0.8))
+    reference = backbone().double()
+    reference.load_state_dict(model.state_dict())
+    x = _input(model)
+    t = torch.tensor([0.1, 0.8, 0.9, 1.0], dtype=torch.float64)
+    with torch.no_grad():
+        assert torch.equal(model(x, t), reference(x, t.clamp(max=0.8)))
+        held = model(x, torch.full_like(t, 0.8))
+        assert torch.equal(model(x, torch.ones_like(t)), held)
+        assert not torch.equal(model(x, torch.zeros_like(t)), held)
+
+
+@pytest.mark.parametrize("backbone", [mlp, dit])
+def test_max_time_rejects_time_invariant_and_two_time_models(backbone):
+    with pytest.raises(ValueError, match="max_time"):
+        backbone(max_time=0.8, time_invariant=True)
+    with pytest.raises(ValueError, match="max_time"):
+        backbone(max_time=0.8, prediction_type="flow_map")
+
+
+@pytest.mark.parametrize("backbone", [mlp, dit])
+def test_max_time_compiles_without_graph_breaks(backbone):
+    model = backbone(max_time=0.8)
+    x = _input(model).float()
+    t = torch.rand(4)
+    compiled = torch.compile(model, backend="eager", fullgraph=True)
+    assert torch.allclose(compiled(x, t), model(x, t))

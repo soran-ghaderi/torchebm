@@ -16,6 +16,8 @@ __all__ = [
     "SlicedScoreMatching",
     # Equilibrium Matching
     "EquilibriumMatchingLoss",
+    # Mixed-Field Matching
+    "MixedFieldMatchingLoss",
     # Flow Matching
     "FlowMatchingLoss",
     # Energy Matching
@@ -23,6 +25,9 @@ __all__ = [
     # Flow maps
     "ShortcutLoss",
     "MeanFlowLoss",
+    # Drifting
+    "DriftingLoss",
+    "drifting_features",
     # Utilities
     "mean_flat",
     "get_interpolant",
@@ -43,10 +48,13 @@ _LAZY_IMPORTS = {
     "DenoisingScoreMatching": ".score_matching",
     "SlicedScoreMatching": ".score_matching",
     "EquilibriumMatchingLoss": ".equilibrium_matching",
+    "MixedFieldMatchingLoss": ".mixed_field_matching",
     "FlowMatchingLoss": ".flow_matching",
     "EnergyMatchingLoss": ".energy_matching",
     "ShortcutLoss": ".flow_map",
     "MeanFlowLoss": ".flow_map",
+    "DriftingLoss": ".drifting",
+    "drifting_features": ".drifting",
     "mean_flat": ".loss_utils",
     "get_interpolant": ".loss_utils",
     "trimmed_mean": ".loss_utils",

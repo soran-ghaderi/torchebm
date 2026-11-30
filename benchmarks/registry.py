@@ -175,6 +175,8 @@ COMPONENT_OVERRIDES: Dict[str, Dict[str, Any]] = {
     },
     "ShortcutLoss": {"model_type": "velocity", "on_outputs": True},
     "MeanFlowLoss": {"model_type": "velocity", "on_outputs": True},
+    "DriftingLoss": {"model_type": "velocity", "on_outputs": True},
+    "MixedFieldMatchingLoss": {"model_type": "velocity", "on_outputs": True},
     "EnergyMatchingLoss": {
         "model_type": "ebm",
         # lambda_cd=0.0 benchmarks the flow-matching (phase-1) forward without
@@ -258,6 +260,12 @@ COMPONENT_OVERRIDES: Dict[str, Dict[str, Any]] = {
             "flow_map_sampler_call": {"call_time_model": True},
         },
     },
+    "MixedFieldSampler": {
+        "model_type": "velocity",
+        "variants": {
+            "mixed_field_sampler_call": {"call_time_model": True},
+        },
+    },
     # ── Interpolants (defaults are fine — no overrides needed) ──
     "VariancePreservingInterpolant": {
         "init_kwargs": {"sigma_min": 0.1, "sigma_max": 20.0},
@@ -293,6 +301,10 @@ COMPONENT_OVERRIDES: Dict[str, Dict[str, Any]] = {
         "variants": {
             "transformer_fwd": {},
             "transformer_fwd_bwd": {"bench_backward": True},
+            "lightningdit_fwd_bwd": {
+                "bench_backward": True,
+                "init_kwargs": {"swiglu": True, "rope": "2d", "rms_norm": True},
+            },
         },
     },
 }
@@ -746,6 +758,17 @@ def _step_equilibrium_matching(loss_fn, model, x, device, dtype):
     return step
 
 
+def _step_mixed_field_matching(loss_fn, model, x, device, dtype):
+    path = LinearInterpolant()
+
+    def step():
+        t = loss_fn.sample_times(x.shape[0], device=device, dtype=dtype)
+        x_t, u_t = path(torch.randn_like(x), x, t)
+        return loss_fn(model(x_t, t.clamp(max=0.8)), u_t, t)
+
+    return step
+
+
 def _step_shortcut(loss_fn, model, x, device, dtype):
     path = LinearInterpolant()
 
@@ -771,6 +794,15 @@ def _step_meanflow(loss_fn, model, x, device, dtype):
     return step
 
 
+def _step_drifting(loss_fn, model, x, device, dtype):
+    positive = x.unflatten(0, (8, -1))
+
+    def step():
+        return loss_fn(model(torch.randn_like(x)).unflatten(0, (8, -1)), positive)
+
+    return step
+
+
 def _step_energy_matching(loss_fn, model, x, device, dtype):
     path = LinearInterpolant()
     coupling = resolve_coupling("ot", default="ot", owner="benchmark")
@@ -790,9 +822,11 @@ _LOSS_FN_STEPS = {
     "SlicedScoreMatchingLoss": _step_sliced_score_matching,
     "FlowMatchingLoss": _step_flow_matching,
     "EquilibriumMatchingLoss": _step_equilibrium_matching,
+    "MixedFieldMatchingLoss": _step_mixed_field_matching,
     "EnergyMatchingLoss": _step_energy_matching,
     "ShortcutLoss": _step_shortcut,
     "MeanFlowLoss": _step_meanflow,
+    "DriftingLoss": _step_drifting,
 }
 
 
@@ -1054,7 +1088,7 @@ def build_model_bench(
 
     cfg = spec.model_configs[scale]
     bs_model = cfg.pop("bs", bs)
-    model = spec.cls(in_channels=3, out_channels=3, **cfg).to(device, dtype)
+    model = spec.cls(in_channels=3, out_channels=3, **cfg, **spec.init_kwargs).to(device, dtype)
 
     input_size = cfg["input_size"]
     embed_dim = cfg["embed_dim"]
