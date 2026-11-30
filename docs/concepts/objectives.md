@@ -125,7 +125,7 @@ clock the model sees:
 | `EquilibriumMatchingLoss` | `c(t) u_t` | none (time-invariant) | `FlowSampler`, fixed-point iteration with `GradientDescentSampler` |
 | `MixedFieldMatchingLoss` | `c(t) u_t` | `min(t, a)` (model built with `max_time=a`) | `MixedFieldSampler` |
 
-With `ct="constant"` and `ct_multiplier=1` the EqM objective is bit-identical
+With `ct="constant"` and `target_multiplier=1` the EqM objective is bit-identical
 to `FlowMatchingLoss`. Mixed-field matching keeps the clock up to the
 threshold \(a\) and holds it at \(a\) above, so one network is a transport
 field far from the data and a time-independent refinement field near it; an

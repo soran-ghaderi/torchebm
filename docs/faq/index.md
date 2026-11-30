@@ -72,6 +72,7 @@ warn once per process.
 | `ContrastiveDivergenceTrainer` | `BaseTrainer(model, optimizer, ContrastiveDivergenceLoss(), sampler=..., buffer=...)` |
 | `ReflowCoupling(flow)` | `x1 = sampler(model, x0, n_steps=...)` in the training loop |
 | `EMA(model, decay=d)` | `torch.optim.swa_utils.AveragedModel(model, multi_avg_fn=get_ema_multi_avg_fn(d))` with `ema.update_parameters(model)`; sample from `ema.module.eval()` |
+| `EquilibriumMatchingLoss(ct_multiplier=...)` and its `ct_multiplier` attribute | `target_multiplier`, the name on every loss and sampler that takes the multiplier |
 
 The deprecated paths are removed in release 0.12.0, and not before
 2027-01-29; `tests/test_deprecations.py` enforces the window. The scripts in
