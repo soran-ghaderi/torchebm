@@ -86,7 +86,7 @@ def test_fm_manual_verification():
 
 
 def test_fm_equals_negated_eqm_constant_endpoint():
-    """FM(v) == EqM(-v, ct='constant', ct_multiplier=1): values and gradients.
+    """FM(v) == EqM(-v, ct='constant', target_multiplier=1): values and gradients.
 
     EqM conditions the model on zeroed time by construction, so the
     equivalence holds for time-independent fields.
@@ -110,7 +110,7 @@ def test_fm_equals_negated_eqm_constant_endpoint():
         "torchebm.core.base_loss.torch.rand", return_value=t_raw
     ):
         eqm_loss = EquilibriumMatchingLoss(
-            model=Negate(v_model), ct="constant", ct_multiplier=1.0, device="cpu"
+            model=Negate(v_model), ct="constant", target_multiplier=1.0, device="cpu"
         )(x1, x0=x0)
 
     assert torch.allclose(fm_loss, eqm_loss, atol=1e-6)
@@ -120,7 +120,7 @@ def test_fm_equals_negated_eqm_constant_endpoint():
 
 
 def test_fm_equals_negated_eqm_true_clock_for_time_conditioned_field():
-    """FM(v) == EqM(-v, ct='constant', ct_multiplier=1, time_invariant=False)."""
+    """FM(v) == EqM(-v, ct='constant', target_multiplier=1, time_invariant=False)."""
     torch.manual_seed(0)
     batch, dim = 16, 4
     v_model = LearnableTimeField(dim=dim)
@@ -130,14 +130,17 @@ def test_fm_equals_negated_eqm_true_clock_for_time_conditioned_field():
     eqm_loss = EquilibriumMatchingLoss(
         model=Negate(v_model),
         ct="constant",
-        ct_multiplier=1.0,
+        target_multiplier=1.0,
         time_invariant=False,
         t_sampler=_fixed_t(t),
     )(x1, x0=x0)
     assert torch.allclose(fm_loss, eqm_loss, atol=1e-6)
 
     zeroed = EquilibriumMatchingLoss(
-        model=Negate(v_model), ct="constant", ct_multiplier=1.0, t_sampler=_fixed_t(t)
+        model=Negate(v_model),
+        ct="constant",
+        target_multiplier=1.0,
+        t_sampler=_fixed_t(t),
     )(x1, x0=x0)
     assert not torch.allclose(fm_loss, zeroed, atol=1e-6)
 
@@ -169,7 +172,7 @@ def test_fm_negate_velocity_false_is_default_path():
 
 
 def test_fm_negated_is_bitwise_eqm_constant_true_clock():
-    """FM(negate_velocity=True) == EqM(ct='constant', ct_multiplier=1, time_invariant=False)."""
+    """FM(negate_velocity=True) == EqM(ct='constant', target_multiplier=1, time_invariant=False)."""
     torch.manual_seed(0)
     batch, dim = 16, 4
     model = LearnableTimeField(dim=dim)
@@ -185,7 +188,7 @@ def test_fm_negated_is_bitwise_eqm_constant_true_clock():
     eqm_loss = EquilibriumMatchingLoss(
         model=model,
         ct="constant",
-        ct_multiplier=1.0,
+        target_multiplier=1.0,
         time_invariant=False,
         t_sampler=_fixed_t(t),
     )(x1, x0=x0)
@@ -247,7 +250,7 @@ def test_fm_samples_through_flow_sampler_without_negation():
     assert torch.isfinite(out).all()
 
 
-def test_fm_ct_multiplier_scales_the_target():
+def test_fm_target_multiplier_scales_the_target():
     input, target = torch.randn(8, 3), torch.randn(8, 3)
-    loss = FlowMatchingLoss(ct_multiplier=4.0)(input, target)
+    loss = FlowMatchingLoss(target_multiplier=4.0)(input, target)
     torch.testing.assert_close(loss, FlowMatchingLoss()(input, 4.0 * target))

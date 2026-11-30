@@ -78,6 +78,20 @@ _MODEL_BOUND_DEPRECATION = declare_deprecation(
     ),
 )
 
+_CT_MULTIPLIER_DEPRECATION = declare_deprecation(
+    module=__name__,
+    name="EquilibriumMatchingLoss ct_multiplier",
+    since="0.9.4",
+    deprecated_on="2026-11-30",
+    until="0.12.0",
+    replacement="target_multiplier",
+    message=(
+        "The ct_multiplier argument and attribute of EquilibriumMatchingLoss "
+        "are deprecated: use target_multiplier instead."
+    ),
+    removal="the ct_multiplier argument and property of EquilibriumMatchingLoss",
+)
+
 
 class EquilibriumMatchingLoss(BaseInterpolantLoss):
     r"""Equilibrium Matching (EqM) training loss.
@@ -86,7 +100,7 @@ class EquilibriumMatchingLoss(BaseInterpolantLoss):
     ``loss = loss_fn(model(x_t), u_t, t)``, which trains the field toward
     \(c(t)\, u_t\) (noise to data), a time-invariant velocity that the
     gradient samplers follow with ``prediction_type="velocity"``; ``ct``,
-    ``ct_threshold``, ``ct_multiplier`` and ``reduction`` apply. Built with
+    ``ct_threshold``, ``target_multiplier`` and ``reduction`` apply. Built with
     ``model`` (deprecated), it runs the training step itself as described
     below.
 
@@ -137,11 +151,11 @@ class EquilibriumMatchingLoss(BaseInterpolantLoss):
             $\lambda(\sigma)$ style weightings. None (default) keeps the loss
             unweighted.
         ct: Weight family for the target scaling $c(t)$, always multiplied by
-            ``ct_multiplier``:
+            ``target_multiplier``:
 
             - 'truncated' (default): $\min(1, (1-t)/(1-a))$, the EqM truncated decay
             - 'linear': $1 - t$, the $a \to 0$ endpoint of the truncated dial
-            - 'constant': $1$, the $a \to 1$ endpoint; with ``ct_multiplier=1``
+            - 'constant': $1$, the $a \to 1$ endpoint; with ``target_multiplier=1``
               and ``time_invariant=False`` this is exactly the negated Flow
               Matching objective (`FlowMatchingLoss(negate_velocity=True)`)
             - a callable ``t -> c(t)`` mapping a (batch_size,) time tensor to
@@ -150,9 +164,10 @@ class EquilibriumMatchingLoss(BaseInterpolantLoss):
         ct_threshold: Decay threshold $a$ for ct='truncated', strictly inside
             (0, 1); the endpoints are the 'linear' and 'constant' variants.
             Decay starts after $t > a$. Default: 0.8.
-        ct_multiplier: Gradient multiplier $\lambda$ applied to every ct
-            variant. Samplers that rescale velocities divide it back out, so it
-            is recorded on the loss (attribute and ``repr``). Default: 4.0.
+        target_multiplier: Target multiplier $\lambda$ (the paper's gradient
+            multiplier), applied to every ct variant. Samplers that rescale
+            velocities divide it back out, so it is recorded on the loss
+            (attribute and ``repr``). Default: 4.0.
         apply_dispersion: Whether to apply dispersive regularization.
         dispersion_weight: Weight for dispersive loss term.
         time_invariant: Clock shown to the model at the training call. True
@@ -163,6 +178,7 @@ class EquilibriumMatchingLoss(BaseInterpolantLoss):
             field at $t = 0$). The conditioning probe always runs at $t = 0$.
         dtype: Data type for computations.
         device: Device for computations.
+        ct_multiplier: Deprecated alias of ``target_multiplier``.
 
     Example:
         EqM-XL/2 (Wang and Du, 2025) on ImageNet 256: ``x1`` are SD-VAE
@@ -231,13 +247,14 @@ class EquilibriumMatchingLoss(BaseInterpolantLoss):
             Callable[[torch.Tensor], torch.Tensor],
         ] = "truncated",
         ct_threshold: float = 0.8,
-        ct_multiplier: float = 4.0,
+        target_multiplier: float = 4.0,
         apply_dispersion: bool = False,
         dispersion_weight: float = 0.5,
         time_invariant: bool = True,
         dtype: torch.dtype = torch.float32,
         device: Optional[Union[str, torch.device]] = None,
         *args,
+        ct_multiplier: Optional[float] = None,
         **kwargs,
     ):
         super().__init__(
@@ -273,9 +290,23 @@ class EquilibriumMatchingLoss(BaseInterpolantLoss):
         self.loss_weight = loss_weight
         self.ct = ct
         self.ct_threshold = ct_threshold
-        self.ct_multiplier = ct_multiplier
+        if ct_multiplier is not None:
+            _CT_MULTIPLIER_DEPRECATION.warn()
+            target_multiplier = ct_multiplier
+        self.target_multiplier = target_multiplier
         self.apply_dispersion = apply_dispersion
         self.dispersion_weight = dispersion_weight
+
+    @property
+    def ct_multiplier(self) -> float:
+        r"""Deprecated alias of `target_multiplier`."""
+        _CT_MULTIPLIER_DEPRECATION.warn()
+        return self.target_multiplier
+
+    @ct_multiplier.setter
+    def ct_multiplier(self, value: float) -> None:
+        _CT_MULTIPLIER_DEPRECATION.warn()
+        self.target_multiplier = value
 
     def _probe_forward(self, px: torch.Tensor, pmk: dict) -> torch.Tensor:
         r"""Field convention for the conditioning probe: zeroed time."""
@@ -283,8 +314,8 @@ class EquilibriumMatchingLoss(BaseInterpolantLoss):
         return self.model(px, t0, **pmk)
 
     def _compute_ct(self, t: torch.Tensor) -> torch.Tensor:
-        r"""Target scaling c(t) for the configured variant, times `ct_multiplier`."""
-        return compute_ct(t, self.ct, self.ct_threshold, self.ct_multiplier)
+        r"""Target scaling c(t) of the configured variant times `target_multiplier`."""
+        return compute_ct(t, self.ct, self.ct_threshold, self.target_multiplier)
 
     def _reduce_dims(self, ndim: int) -> tuple:
         r"""Cached `tuple(range(1, ndim))` reduction dims (avoids per-call construction)."""
@@ -547,7 +578,7 @@ class EquilibriumMatchingLoss(BaseInterpolantLoss):
             f"interpolant={type(self.interpolant).__name__}, "
             f"coupling={type(self.coupling).__name__}, "
             f"ct={self.ct!r}, "
-            f"ct_multiplier={self.ct_multiplier}, "
+            f"target_multiplier={self.target_multiplier}, "
             f"time_invariant={self.time_invariant})"
         )
 

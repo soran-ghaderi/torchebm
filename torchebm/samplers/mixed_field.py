@@ -38,7 +38,7 @@ class MixedFieldSampler(BaseSampler):
     Args:
         ct_threshold: Threshold \(a\) the model was trained with, strictly
             inside (0, 1).
-        ct_multiplier: Target multiplier \(\lambda\) the model was trained
+        target_multiplier: Target multiplier \(\lambda\) the model was trained
             with.
         refinement_rate: Refinement rate \(r\); stable for \(0 < r < 2\).
         dtype: Data type of the time grid.
@@ -72,7 +72,7 @@ class MixedFieldSampler(BaseSampler):
     def __init__(
         self,
         ct_threshold: float = 0.8,
-        ct_multiplier: float = 4.0,
+        target_multiplier: float = 4.0,
         refinement_rate: float = 0.5,
         dtype: torch.dtype = torch.float32,
         device: Optional[Union[str, torch.device]] = None,
@@ -82,10 +82,10 @@ class MixedFieldSampler(BaseSampler):
         if not 0.0 < ct_threshold < 1.0:
             raise ValueError(f"ct_threshold must be in (0, 1), got {ct_threshold}")
         self.ct_threshold = float(ct_threshold)
-        self.ct_multiplier = float(ct_multiplier)
+        self.target_multiplier = float(target_multiplier)
         self.refinement_rate = float(refinement_rate)
         self.refinement_step_size = (
-            self.refinement_rate * (1.0 - self.ct_threshold) / self.ct_multiplier
+            self.refinement_rate * (1.0 - self.ct_threshold) / self.target_multiplier
         )
         self.integrator = resolve_integrator(
             integrator,
@@ -132,7 +132,7 @@ class MixedFieldSampler(BaseSampler):
         field = self._model_fn(model, model_kwargs)
 
         def velocity(x: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
-            return field(x, t) / self.ct_multiplier
+            return field(x, t) / self.target_multiplier
 
         grid = torch.linspace(
             0.0, self.ct_threshold, n_steps + 1, device=x.device, dtype=self.dtype
@@ -169,7 +169,7 @@ class MixedFieldSampler(BaseSampler):
     def __repr__(self) -> str:
         return (
             f"{type(self).__name__}(ct_threshold={self.ct_threshold}, "
-            f"ct_multiplier={self.ct_multiplier}, "
+            f"target_multiplier={self.target_multiplier}, "
             f"refinement_rate={self.refinement_rate}, "
             f"integrator={type(self.integrator).__name__})"
         )

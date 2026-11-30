@@ -13,7 +13,9 @@ import pytest
 import torch
 import torch.nn as nn
 import unittest.mock
+import warnings
 
+from torchebm._deprecation import TorchEBMDeprecationWarning
 from torchebm.losses import EquilibriumMatchingLoss
 from torchebm.losses.loss_utils import compute_eqm_ct, get_interpolant
 
@@ -266,7 +268,7 @@ def test_eqm_loss_with_custom_ct():
     loss_fn = EquilibriumMatchingLoss(
         model=model,
         ct_threshold=0.5,
-        ct_multiplier=2.0,
+        target_multiplier=2.0,
     )
     
     x = torch.randn(8, 4)
@@ -274,7 +276,7 @@ def test_eqm_loss_with_custom_ct():
     
     assert torch.isfinite(loss)
     assert loss_fn.ct_threshold == 0.5
-    assert loss_fn.ct_multiplier == 2.0
+    assert loss_fn.target_multiplier == 2.0
 
 
 def test_device_movement(device):
@@ -569,7 +571,7 @@ def test_ct_truncated_endpoint_threshold_raises_at_construction(threshold):
     ids=["linear", "constant", "callable"],
 )
 def test_ct_variants_apply_multiplier(ct, weight_fn):
-    """Every ct variant produces target -ut * c(t) * ct_multiplier."""
+    """Every ct variant produces target -ut * c(t) * target_multiplier."""
     dim, batch_size = 4, 2
     multiplier = 3.0
     x1 = torch.randn(batch_size, dim)
@@ -583,7 +585,7 @@ def test_ct_variants_apply_multiplier(ct, weight_fn):
         loss_fn = EquilibriumMatchingLoss(
             model=DummyModel(out_val=0.5),
             ct=ct,
-            ct_multiplier=multiplier,
+            target_multiplier=multiplier,
             train_eps=0.0,
             device="cpu",
         )
@@ -597,7 +599,7 @@ def test_ct_variants_apply_multiplier(ct, weight_fn):
 
 
 def test_ct_constant_matches_flow_matching_reference():
-    """ct='constant', ct_multiplier=1 is exactly the negated FM objective.
+    """ct='constant', target_multiplier=1 is exactly the negated FM objective.
 
     Reference FM on Gaussian data: v = -f, loss = ||v - ut||^2. Values and
     parameter gradients must coincide.
@@ -616,7 +618,7 @@ def test_ct_constant_matches_flow_matching_reference():
         loss_fn = EquilibriumMatchingLoss(
             model=model,
             ct="constant",
-            ct_multiplier=1.0,
+            target_multiplier=1.0,
             train_eps=0.0,
             device="cpu",
         )
@@ -637,11 +639,11 @@ def test_ct_constant_matches_flow_matching_reference():
 
 def test_repr_records_ct_and_multiplier():
     loss_fn = EquilibriumMatchingLoss(
-        model=DummyModel(), ct="constant", ct_multiplier=2.0
+        model=DummyModel(), ct="constant", target_multiplier=2.0
     )
     repr_str = repr(loss_fn)
     assert "ct='constant'" in repr_str
-    assert "ct_multiplier=2.0" in repr_str
+    assert "target_multiplier=2.0" in repr_str
 
 
 def test_t_sampler_unknown_raises():
@@ -720,7 +722,7 @@ def test_t_sampler_lognormal_flows_into_loss():
             model=DummyModel(out_val=0.5),
             t_sampler="lognormal",
             ct="constant",
-            ct_multiplier=1.0,
+            target_multiplier=1.0,
             loss_weight_fn=lambda t: t,
             train_eps=0.0,
             device="cpu",
@@ -747,7 +749,7 @@ def test_loss_weight_fn_scales_per_sample_loss():
         loss_fn = EquilibriumMatchingLoss(
             model=DummyModel(out_val=0.5),
             ct="constant",
-            ct_multiplier=1.0,
+            target_multiplier=1.0,
             loss_weight_fn=lambda t: t + 1.0,
             train_eps=0.0,
             device="cpu",
@@ -824,6 +826,36 @@ def test_time_invariant_in_repr():
     assert "time_invariant=False" in repr(
         EquilibriumMatchingLoss(model=DummyModel(), time_invariant=False)
     )
+
+
+def test_ct_multiplier_argument_is_a_deprecated_alias():
+    with pytest.warns(TorchEBMDeprecationWarning, match="target_multiplier"):
+        loss_fn = EquilibriumMatchingLoss(ct_multiplier=2.0)
+    assert loss_fn.target_multiplier == 2.0
+    input, target, t = torch.randn(4, 3), torch.randn(4, 3), torch.rand(4)
+    expected = EquilibriumMatchingLoss(target_multiplier=2.0)(input, target, t)
+    assert torch.equal(loss_fn(input, target, t), expected)
+
+
+def test_ct_multiplier_attribute_reads_target_multiplier():
+    loss_fn = EquilibriumMatchingLoss(target_multiplier=2.0)
+    with pytest.warns(TorchEBMDeprecationWarning, match="target_multiplier"):
+        assert loss_fn.ct_multiplier == 2.0
+
+
+def test_ct_multiplier_attribute_sets_target_multiplier():
+    loss_fn = EquilibriumMatchingLoss()
+    with pytest.warns(TorchEBMDeprecationWarning, match="target_multiplier"):
+        loss_fn.ct_multiplier = 3.0
+    assert loss_fn.target_multiplier == 3.0
+
+
+def test_target_multiplier_does_not_warn():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", TorchEBMDeprecationWarning)
+        loss_fn = EquilibriumMatchingLoss(target_multiplier=2.0)
+        assert loss_fn.target_multiplier == 2.0
+        assert "target_multiplier=2.0" in repr(loss_fn)
 
 
 # Fixture for device testing

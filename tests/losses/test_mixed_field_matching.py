@@ -131,7 +131,7 @@ def test_sample_times_put_the_clean_rows_last():
 def test_without_clean_rows_is_truncated_equilibrium_matching():
     x0, x1, t = _batch(clean=0)
     input = torch.randn_like(x1)
-    expected = EquilibriumMatchingLoss(ct_threshold=A, ct_multiplier=LAM)(
+    expected = EquilibriumMatchingLoss(ct_threshold=A, target_multiplier=LAM)(
         input, x1 - x0, t
     )
     assert_close(_loss(input, x1 - x0, t), expected, rtol=1e-12, atol=0)
@@ -141,7 +141,7 @@ def test_without_clean_rows_is_truncated_equilibrium_matching():
 def test_ct_matches_equilibrium_matching(ct):
     x0, x1, t = _batch(clean=0)
     input = torch.randn_like(x1)
-    kwargs = dict(ct=ct, ct_threshold=A, ct_multiplier=LAM)
+    kwargs = dict(ct=ct, ct_threshold=A, target_multiplier=LAM)
     expected = EquilibriumMatchingLoss(**kwargs)(input, x1 - x0, t)
     loss = MixedFieldMatchingLoss(**kwargs)(input, x1 - x0, t)
     assert_close(loss, expected, rtol=1e-12, atol=0)
@@ -154,7 +154,7 @@ def test_in_batch_penalty_has_a_zero_target_for_every_ct():
     expected = (input - LAM * (x1 - x0))[noisy].square().mean()
     expected = expected + W * input[~noisy].square().mean()
     loss_fn = MixedFieldMatchingLoss(
-        ct="constant", ct_multiplier=LAM, endpoint_penalty="in_batch"
+        ct="constant", target_multiplier=LAM, endpoint_penalty="in_batch"
     )
     assert_close(loss_fn(input, x1 - x0, t), expected, rtol=1e-12, atol=0)
 

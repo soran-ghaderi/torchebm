@@ -119,9 +119,9 @@ class FlowSampler(BaseSampler):
         last_step_size: SDE-only. Size of the final step (default 0.04).
         prediction_type: Model output the sampler consumes: ``"velocity"``
             (default), ``"score"``, or ``"epsilon"``.
-        ct_multiplier: Target multiplier \(\lambda\) the model was trained
-            with (``FlowMatchingLoss(ct_multiplier=...)``); the model output
-            is divided by it. Default 1.
+        target_multiplier: Target multiplier \(\lambda\) the model was trained
+            with (``FlowMatchingLoss(target_multiplier=...)``); the model
+            output is divided by it. Default 1.
         dtype: Data type for computations.
         device: Device for computations.
         integrator: `None` (default) uses `Dopri5Integrator` for ODE mode
@@ -168,13 +168,13 @@ class FlowSampler(BaseSampler):
         last_step: Union[str, None, object] = _UNSET,
         last_step_size: Optional[float] = None,
         prediction_type: Literal["velocity", "score", "epsilon"] = "velocity",
-        ct_multiplier: float = 1.0,
+        target_multiplier: float = 1.0,
         dtype: torch.dtype = torch.float32,
         device: Optional[Union[str, torch.device]] = None,
         integrator: Union[str, BaseRungeKuttaIntegrator, None] = None,
     ):
         super().__init__(model=model, dtype=dtype, device=device)
-        self.ct_multiplier = float(ct_multiplier)
+        self.target_multiplier = float(target_multiplier)
         if (
             model is not None
             or prediction is not None
@@ -331,8 +331,8 @@ class FlowSampler(BaseSampler):
                 adaptive integrator.
         """
         model_output = self._model_fn(model, model_kwargs)
-        if self.ct_multiplier != 1.0:
-            model_output = _scaled(model_output, 1.0 / self.ct_multiplier)
+        if self.target_multiplier != 1.0:
+            model_output = _scaled(model_output, 1.0 / self.target_multiplier)
         grid = self._time_grid(n_steps, t, x)
         sde = self.mode == "sde"
 

@@ -38,13 +38,13 @@ class MixedFieldMatchingLoss(BaseLoss):
     ``clean``.
 
     Args:
-        ct: Target scaling \(c_a(t)\), multiplied by ``ct_multiplier``, as in
+        ct: Target scaling \(c_a(t)\), multiplied by ``target_multiplier``, as in
             `EquilibriumMatchingLoss`: ``"truncated"`` (default, above),
             ``"linear"`` (\(1 - t\)), ``"constant"`` (1), or a callable
             ``t -> c(t)`` on a (batch_size,) time tensor.
         ct_threshold: Threshold \(a\) between transport and refinement,
             strictly inside (0, 1); the ``max_time`` of the model.
-        ct_multiplier: Target multiplier \(\lambda\).
+        target_multiplier: Target multiplier \(\lambda\).
         endpoint_penalty: ``None`` (default), ``"in_batch"``, or
             ``"separate"``.
         endpoint_weight: Weight \(w\) of the endpoint penalty.
@@ -104,7 +104,7 @@ class MixedFieldMatchingLoss(BaseLoss):
             Callable[[torch.Tensor], torch.Tensor],
         ] = "truncated",
         ct_threshold: float = 0.8,
-        ct_multiplier: float = 4.0,
+        target_multiplier: float = 4.0,
         endpoint_penalty: Optional[Literal["in_batch", "separate"]] = None,
         endpoint_weight: float = 0.1,
         n_clean: int = 4,
@@ -124,7 +124,7 @@ class MixedFieldMatchingLoss(BaseLoss):
             )
         self.ct = ct
         self.ct_threshold = float(ct_threshold)
-        self.ct_multiplier = float(ct_multiplier)
+        self.target_multiplier = float(target_multiplier)
         self.endpoint_penalty = endpoint_penalty
         self.endpoint_weight = float(endpoint_weight)
         self.n_clean = int(n_clean)
@@ -188,7 +188,7 @@ class MixedFieldMatchingLoss(BaseLoss):
             input,
             target,
             t,
-            compute_ct(t, self.ct, self.ct_threshold, self.ct_multiplier),
+            compute_ct(t, self.ct, self.ct_threshold, self.target_multiplier),
             clean,
             self.endpoint_penalty,
             self.endpoint_weight,
@@ -199,7 +199,7 @@ class MixedFieldMatchingLoss(BaseLoss):
         return (
             f"{type(self).__name__}(ct={self.ct!r}, "
             f"ct_threshold={self.ct_threshold}, "
-            f"ct_multiplier={self.ct_multiplier}, "
+            f"target_multiplier={self.target_multiplier}, "
             f"endpoint_penalty={self.endpoint_penalty!r}, "
             f"endpoint_weight={self.endpoint_weight}, n_clean={self.n_clean})"
         )
