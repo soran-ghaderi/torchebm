@@ -86,7 +86,7 @@ def test_flow_matching_loss_fn_requires_target():
 
 def test_equilibrium_matching_loss_fn_scales_target_by_ct():
     input, target, t = torch.randn(4, 2), torch.randn(4, 2), torch.rand(4)
-    loss_fn = EquilibriumMatchingLoss(ct_threshold=0.5, ct_multiplier=2.0)
+    loss_fn = EquilibriumMatchingLoss(ct_threshold=0.5, target_multiplier=2.0)
     ct = compute_eqm_ct(t, threshold=0.5, multiplier=2.0)
     expected = F.equilibrium_matching_loss(input, target, ct)
     assert torch.equal(loss_fn(input, target, t), expected)
