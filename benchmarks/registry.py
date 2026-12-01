@@ -176,6 +176,7 @@ COMPONENT_OVERRIDES: Dict[str, Dict[str, Any]] = {
     "ShortcutLoss": {"model_type": "velocity", "on_outputs": True},
     "MeanFlowLoss": {"model_type": "velocity", "on_outputs": True},
     "DriftingLoss": {"model_type": "velocity", "on_outputs": True},
+    "WFlowLoss": {"model_type": "velocity", "on_outputs": True},
     "MixedFieldMatchingLoss": {"model_type": "velocity", "on_outputs": True},
     "EnergyMatchingLoss": {
         "model_type": "ebm",
@@ -803,6 +804,17 @@ def _step_drifting(loss_fn, model, x, device, dtype):
     return step
 
 
+def _step_w_flow(loss_fn, model, x, device, dtype):
+    positive = x.unflatten(0, (8, -1))
+
+    def step():
+        with torch.no_grad():
+            second_batch = model(torch.randn_like(x)).unflatten(0, (8, -1))
+        return loss_fn(model(torch.randn_like(x)).unflatten(0, (8, -1)), positive, second_batch)
+
+    return step
+
+
 def _step_energy_matching(loss_fn, model, x, device, dtype):
     path = LinearInterpolant()
     coupling = resolve_coupling("ot", default="ot", owner="benchmark")
@@ -827,6 +839,7 @@ _LOSS_FN_STEPS = {
     "ShortcutLoss": _step_shortcut,
     "MeanFlowLoss": _step_meanflow,
     "DriftingLoss": _step_drifting,
+    "WFlowLoss": _step_w_flow,
 }
 
 
