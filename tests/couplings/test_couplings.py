@@ -159,6 +159,16 @@ def test_sinkhorn_log_marginals_uniform():
     assert plan.sum() == pytest.approx(1.0, abs=1e-4)
 
 
+def test_sinkhorn_log_solves_leading_dimensions_independently():
+    torch.manual_seed(0)
+    cost = torch.rand(2, 3, 5, 7, dtype=torch.float64)
+    plans = _sinkhorn_log(cost, reg=0.1, n_iters=20)
+    assert plans.shape == cost.shape
+    for i in range(2):
+        for j in range(3):
+            assert torch.equal(plans[i, j], _sinkhorn_log(cost[i, j], reg=0.1, n_iters=20))
+
+
 def test_sinkhorn_coupling_seeded_reproducibility():
     coupling = SinkhornCoupling()
     x0 = torch.randn(32, 2)

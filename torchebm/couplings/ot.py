@@ -33,24 +33,25 @@ def _sinkhorn_log(C: torch.Tensor, reg: float, n_iters: int) -> torch.Tensor:
     r"""Log-domain Sinkhorn iterations with uniform marginals.
 
     Args:
-        C: Cost matrix of shape (n, m).
+        C: Cost matrix of shape (..., n, m); leading dimensions hold
+            independent problems.
         reg: Entropic regularization strength.
         n_iters: Number of Sinkhorn iterations.
 
     Returns:
-        Transport plan of shape (n, m) summing to 1 with (approximately)
-        uniform marginals 1/n and 1/m.
+        Transport plans of shape (..., n, m), each summing to 1 with
+        (approximately) uniform marginals 1/n and 1/m.
     """
-    n, m = C.shape
+    n, m = C.shape[-2:]
     M = -C / reg
     log_mu = -math.log(n)
     log_nu = -math.log(m)
-    f = torch.zeros(n, dtype=C.dtype, device=C.device)
-    g = torch.zeros(m, dtype=C.dtype, device=C.device)
+    f = C.new_zeros(C.shape[:-1])
+    g = C.new_zeros(C.shape[:-2] + (m,))
     for _ in range(n_iters):
-        f = log_mu - torch.logsumexp(M + g.unsqueeze(0), dim=1)
-        g = log_nu - torch.logsumexp(M + f.unsqueeze(1), dim=0)
-    return (M + f.unsqueeze(1) + g.unsqueeze(0)).exp()
+        f = log_mu - torch.logsumexp(M + g.unsqueeze(-2), dim=-1)
+        g = log_nu - torch.logsumexp(M + f.unsqueeze(-1), dim=-2)
+    return (M + f.unsqueeze(-1) + g.unsqueeze(-2)).exp()
 
 
 def _unbalanced_sinkhorn_log(
