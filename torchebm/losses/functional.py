@@ -11,7 +11,7 @@ from typing import Optional, Sequence
 
 import torch
 
-from torchebm.couplings.ot import _sinkhorn_log
+from torchebm.couplings.ot import _sinkhorn_log, _source_fixed_sinkhorn_log
 from torchebm.losses.loss_utils import compute_flow_weight, mean_flat, trimmed_mean
 
 
@@ -571,11 +571,22 @@ def _squared_dist(x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
     ).clamp_min_(0.0)
 
 
-def _barycentric_projection(
-    cost: torch.Tensor, y: torch.Tensor, reg: float, n_iters: int
+def _transport_velocity(
+    cost: torch.Tensor,
+    x: torch.Tensor,
+    y: torch.Tensor,
+    reg: float,
+    tau: Optional[float],
+    n_iters: int,
 ) -> torch.Tensor:
-    plan = _sinkhorn_log(cost, reg, n_iters)
-    return plan @ y / plan.sum(-1, keepdim=True).clamp_min(1e-12)
+    if tau is None:
+        plan = _sinkhorn_log(cost, reg, n_iters)
+        return plan @ y / plan.sum(-1, keepdim=True).clamp_min(1e-12) - x
+    plan = 0.5 * (
+        _source_fixed_sinkhorn_log(cost, reg, tau, n_iters)
+        + _source_fixed_sinkhorn_log(cost.mT, reg, tau, n_iters).mT
+    )
+    return x.shape[-2] * (plan @ y - plan.sum(-1, keepdim=True) * x)
 
 
 def w_flow_loss(
@@ -586,6 +597,7 @@ def w_flow_loss(
     guidance_scale: Optional[torch.Tensor] = None,
     reg: float = 0.05,
     n_iters: int = 10,
+    reg_marginal: Optional[float] = None,
     reduction: str = "mean",
 ) -> torch.Tensor:
     r"""W-Flow loss of one feature (Han et al., 2026, Eqs. 12 to 14 and 16).
@@ -615,6 +627,25 @@ def w_flow_loss(
     and the target are computed without gradients and in float32 or wider;
     \(S\) and the root mean square are statistics of the local batch.
 
+    With ``reg_marginal`` \(\rho\), the loss is UOT-GF (Shen et al., 2026):
+    each term of the field, toward the positives, the second batch or the
+    unconditional data \(y\), is the velocity
+
+    \[
+    v_y(x_i) = n \sum_j \bar P_{ij}\,(y_j - x_i),
+    \qquad \bar P = \tfrac{1}{2}\big(P^{\to} + (P^{\leftarrow})^\top\big)
+    \]
+
+    (App. G.3), where \(P^{\to}\) transports the generated samples to \(y\)
+    and \(P^{\leftarrow}\) transports \(y\) to the generated samples. Each
+    plan keeps its source marginal exact and relaxes its target marginal by
+    \(\rho\,\mathrm{KL}\) (Eq. 12), with ``n_iters`` iterations of
+    source-fixed Sinkhorn at \(\tau = \rho / (\rho + \varepsilon)\)
+    (Algorithm 2). The field is \(v_p - v_{q'} + (\omega - 1)(v_p -
+    v_\varnothing)\) (Eq. 123), with the scaling and normalization of W-Flow
+    (App. G.5); for converged plans it tends to the W-Flow field as
+    \(\rho \to \infty\).
+
     Args:
         input: Features \(\phi(x)\) of the generated samples
             \(x = f_\theta(z)\), shape (groups, n, ..., D): groups of ``n``
@@ -633,6 +664,10 @@ def w_flow_loss(
         reg: Entropic regularization \(\varepsilon\), relative to the feature
             dimension \(D\).
         n_iters: Number of Sinkhorn iterations \(L\).
+        reg_marginal: KL relaxation strength \(\rho\) of the target marginal
+            of each plan, relative to \(D\) like ``reg``; only
+            \(\tau = \rho / (\rho + \varepsilon)\) enters. ``None`` keeps both
+            marginals exact (W-Flow).
         reduction: ``"mean"``, ``"sum"``, or ``"none"``.
 
     Returns:
@@ -645,6 +680,7 @@ def w_flow_loss(
     if (unconditional is None) != (guidance_scale is None):
         raise TypeError("unconditional and guidance_scale are given together")
     n, n_second, dim = input.shape[1], second_batch.shape[1], input.shape[-1]
+    tau = None if reg_marginal is None else reg_marginal / (reg_marginal + reg)
     dtype = torch.promote_types(input.dtype, torch.float32)
     with torch.no_grad(), torch.autocast(input.device.type, enabled=False):
         x = input.detach().movedim(1, -2).to(dtype)
@@ -654,17 +690,19 @@ def w_flow_loss(
         input_scale = (squared_dist.mean().sqrt() / math.sqrt(dim)).clamp_min(1e-3)
         cost = squared_dist[..., n:].div_(2 * input_scale.square())
         x, y_second, y_pos = x / input_scale, y_second / input_scale, y_pos / input_scale
-        projection = _barycentric_projection(cost[..., n_second:], y_pos, reg * dim, n_iters)
-        field = projection - _barycentric_projection(
-            cost[..., :n_second], y_second, reg * dim, n_iters
+        velocity = _transport_velocity(
+            cost[..., n_second:], x, y_pos, reg * dim, tau, n_iters
+        )
+        field = velocity - _transport_velocity(
+            cost[..., :n_second], x, y_second, reg * dim, tau, n_iters
         )
         if unconditional is not None:
             y_uncond = unconditional.movedim(1, -2).to(dtype) / input_scale
             w = (guidance_scale.to(dtype) - 1).reshape(-1, *(1,) * (x.ndim - 1))
             field += w * (
-                projection
-                - _barycentric_projection(
-                    0.5 * _squared_dist(x, y_uncond), y_uncond, reg * dim, n_iters
+                velocity
+                - _transport_velocity(
+                    0.5 * _squared_dist(x, y_uncond), x, y_uncond, reg * dim, tau, n_iters
                 )
             )
         target = x + field / field.square().mean().clamp_min(1e-8).sqrt()

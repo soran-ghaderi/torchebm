@@ -261,7 +261,7 @@ def test_drifting_loss_matches_unsharded_reference():
         assert res["grad_err"] < 1e-5, res
 
 
-def _w_flow_worker(rank, world_size, tmpdir):
+def _w_flow_worker(rank, world_size, tmpdir, reg_marginal):
     model, ref = _pair(Generator, world_size)
     z = _local_batch(rank)
     positive = torch.randn(2, 6, DIM).to(dist_device())
@@ -269,7 +269,7 @@ def _w_flow_worker(rank, world_size, tmpdir):
     scale = torch.tensor([1.5, 2.5]).to(dist_device())
     with torch.no_grad():
         second_batch = model(torch.randn_like(z)).unflatten(0, (2, -1))
-    loss_fn = WFlowLoss()
+    loss_fn = WFlowLoss(reg_marginal=reg_marginal)
     loss = loss_fn(
         model(z).unflatten(0, (2, -1)), positive, second_batch, unconditional, guidance_scale=scale
     )
@@ -288,8 +288,9 @@ def _w_flow_worker(rank, world_size, tmpdir):
     )
 
 
-def test_w_flow_loss_matches_unsharded_reference():
-    for res in spawn_dist(_w_flow_worker):
+@pytest.mark.parametrize("reg_marginal", [None, 3.283], ids=["balanced", "unbalanced"])
+def test_w_flow_loss_matches_unsharded_reference(reg_marginal):
+    for res in spawn_dist(_w_flow_worker, args=(reg_marginal,)):
         assert res["loss_err"] < 1e-6, res
         assert res["grad_err"] < 1e-5, res
 
