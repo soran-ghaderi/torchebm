@@ -89,6 +89,39 @@ def _unbalanced_sinkhorn_log(
     return (M + f.unsqueeze(1) + g.unsqueeze(0)).exp()
 
 
+def _source_fixed_sinkhorn_log(
+    C: torch.Tensor, reg: float, tau: float, n_iters: int
+) -> torch.Tensor:
+    r"""Log-domain Sinkhorn with an exact source marginal and a KL-relaxed target marginal.
+
+    Algorithm 2 of Shen et al. (2026): the source update is the balanced one,
+    the target update is damped by \(\tau = \rho / (\rho + \varepsilon)\) for
+    a KL penalty \(\rho\) on the target marginal, and a final source update
+    makes every row sum to \(1/n\) for any number of iterations. \(\tau = 1\)
+    is balanced Sinkhorn.
+
+    Args:
+        C: Cost matrix of shape (..., n, m); leading dimensions hold
+            independent problems.
+        reg: Entropic regularization strength \(\varepsilon\).
+        tau: Relaxation strength \(\tau\) of the target marginal, in (0, 1].
+        n_iters: Number of Sinkhorn iterations.
+
+    Returns:
+        Transport plans of shape (..., n, m) whose rows sum to 1/n.
+    """
+    n, m = C.shape[-2:]
+    M = -C / reg
+    log_mu = -math.log(n)
+    log_nu = -math.log(m)
+    g = C.new_zeros(C.shape[:-2] + (m,))
+    for _ in range(n_iters):
+        f = log_mu - torch.logsumexp(M + g.unsqueeze(-2), dim=-1)
+        g = log_nu - tau * torch.logsumexp(M + f.unsqueeze(-1), dim=-2)
+    f = log_mu - torch.logsumexp(M + g.unsqueeze(-2), dim=-1)
+    return (M + f.unsqueeze(-1) + g.unsqueeze(-2)).exp()
+
+
 def _auction_assignment(
     cost: torch.Tensor,
     tol: float = 1e-4,
