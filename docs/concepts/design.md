@@ -62,12 +62,12 @@ the roadmap; the rest are supported.
 | Axis | Options |
 | --- | --- |
 | State space | Euclidean \(\mathbb{R}^d\); *manifolds*; *discrete states* |
-| Representation | scalar potential; vector field (velocity, score, noise); *two-time flow map \(X_{s,t}\)*; *jump rates* |
-| Time | autonomous \(f(x)\); time-conditioned \(f(x, t)\); *two times \((s, t)\)* |
+| Representation | scalar potential; vector field (velocity, score, noise); two-time flow map \(X_{s,t}\) or average velocity; one-step generator \(x = f(\epsilon)\); *jump rates* |
+| Time | autonomous \(f(x)\); time-conditioned \(f(x, t)\); two times \((s, t)\) |
 | Noise | deterministic (ODE); diffusion (SDE); *jumps* |
 | Endpoints | any source that can be sampled (Gaussian noise, another dataset) to the data, paired by a coupling (independent, greedy, OT, entropic OT, unbalanced, model-induced) |
-| Training | regression along a path; MCMC in the loss; *iterative proportional fitting*; *distillation and self-consistency* |
-| Generation | transport over a fixed time horizon (ODE or SDE integration); refinement toward attractors or a stationary distribution (MCMC, fixed-point iteration); *a few flow-map jumps* |
+| Training | regression along a path; MCMC in the loss; self-consistency; regression of generated samples onto targets moved by a field; *iterative proportional fitting* |
+| Generation | transport over a fixed time horizon (ODE or SDE integration); refinement toward attractors or a stationary distribution (MCMC, fixed-point iteration); one or a few flow-map jumps; one generator call |
 
 Refinement depends on the representation. On a potential, MCMC samples the
 Boltzmann density \(p_\theta\), and the noise-free iteration
@@ -109,9 +109,11 @@ The method families then read as rows of one table:
 | Flow matching, rectified flow[^lipman][^tong][^liu] | velocity | \(t\) | ODE | path regression with OT or reflow couplings | transport | supported |
 | Stochastic interpolants[^albergo] | velocity (+ score) | \(t\) | ODE or SDE | path regression | transport | partial: paths with a latent term \(\gamma(t) z\) are on the roadmap |
 | Implicit equilibrium matching[^eqm] | vector field | autonomous | ODE | path regression | transport or fixed-point iteration | supported |
+| Mixed-field matching | vector field | \(\min(t, a)\) | ODE | path regression | transport to \(a\), then fixed-point iteration | supported |
 | Explicit equilibrium matching (EqM-E)[^eqm], energy matching[^em] | potential | autonomous | ODE or SDE | path regression, optional contrastive phase | refinement (descent, or one annealed Langevin sweep) | supported |
+| Flow maps[^cm][^fmm][^shortcut][^meanflow] | two-time map \(X_{s,t}\) or average velocity | \((s, t)\) | ODE | self-consistency (shortcut models, MeanFlow) | one to a few jumps | supported |
+| One-step generators[^drifting][^wflow][^uotgf] | generator \(x = f(\epsilon)\) | none | none | regression of generated samples onto targets moved by a field (drifting field, Wasserstein gradient flow of a balanced or unbalanced Sinkhorn divergence) in the features of a pretrained encoder | one call | supported |
 | Schrödinger bridges[^debortoli][^dsbm] | forward and backward drifts, or Schrödinger potentials | \(t\) | SDE with reference noise | iterative proportional fitting, iterative Markovian fitting, or bridge matching | stochastic transport between two distributions | roadmap |
-| Flow maps[^cm][^fmm][^meanflow] | two-time map \(X_{s,t}\) or average velocity | \((s, t)\) | ODE | distillation or self-consistency | one to a few jumps | roadmap |
 | Discrete diffusion and flow matching[^dfm] | jump rates | \(t\) | jumps | regression on a probability path over states | transport | roadmap |
 | Riemannian flow matching[^rfm] | tangent vector field | \(t\) | ODE | path regression on a manifold | transport | roadmap |
 
@@ -168,9 +170,7 @@ training orchestration.
 The roadmap rows above are the methods the current components cannot express
 yet. Schrödinger bridges need a probability path with a latent term
 \(\gamma(t) z\) and an SDE sampler that consumes a learned velocity and score
-together; flow maps need a two-time model call, a sampler that composes jumps,
-and losses that differentiate through the network with Jacobian-vector
-products; discrete and manifold state spaces need their own paths, models,
+together; discrete and manifold state spaces need their own paths, models,
 and samplers.
 
 [^hinton]: G. E. Hinton. Training products of experts by minimizing contrastive divergence. *Neural Computation*, 14(8), 2002.
@@ -191,6 +191,10 @@ and samplers.
 [^gm]: P. Holderrieth, M. Havasi, J. Yim, N. Shaul, I. Gat, T. Jaakkola, B. Karrer, R. T. Q. Chen, and Y. Lipman. Generator matching: generative modeling with arbitrary Markov processes. *ICLR*, 2025.
 [^cm]: Y. Song, P. Dhariwal, M. Chen, and I. Sutskever. Consistency models. *ICML*, 2023.
 [^fmm]: N. M. Boffi, M. S. Albergo, and E. Vanden-Eijnden. Flow map matching. arXiv:2406.07507, 2024.
+[^shortcut]: K. Frans, D. Hafner, S. Levine, and P. Abbeel. One step diffusion via shortcut models. arXiv:2410.12557, 2024.
 [^meanflow]: Z. Geng, M. Deng, X. Bai, J. Z. Kolter, and K. He. Mean flows for one-step generative modeling. arXiv:2505.13447, 2025.
+[^drifting]: M. Deng, H. Li, T. Li, Y. Du, and K. He. Generative modeling via drifting. arXiv:2602.04770, 2026.
+[^wflow]: J. Han, P. Li, Q. Guo, R. Xu, S. Ermon, and E. J. Candès. One-step generative modeling via Wasserstein gradient flows. arXiv:2605.11755, 2026.
+[^uotgf]: Y. Shen, M. Xia, J. Jing, L. Gan, and C. Ling. One-step generative modeling via unbalanced optimal transport. arXiv:2609.32708, 2026.
 [^dfm]: I. Gat, T. Remez, N. Shaul, F. Kreuk, R. T. Q. Chen, G. Synnaeve, Y. Adi, and Y. Lipman. Discrete flow matching. *NeurIPS*, 2024.
 [^rfm]: R. T. Q. Chen and Y. Lipman. Flow matching on general geometries. *ICLR*, 2024.

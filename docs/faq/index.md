@@ -11,8 +11,9 @@ icon: material/help-circle-outline
 TorchEBM is a PyTorch library of composable primitives for generative models
 that learn dynamics on data space: energies and fields, samplers, losses,
 interpolants, couplings, integrators, and schedulers. It covers EBMs,
-diffusion, flow matching, and equilibrium and energy matching; Schrödinger
-bridges, flow maps, and discrete or manifold state spaces are on the roadmap.
+diffusion, flow matching, equilibrium and energy matching, flow maps, and
+one-step generators; Schrödinger bridges and discrete or manifold state spaces
+are on the roadmap.
 It ships no
 pretrained checkpoints and no dataset loaders beyond the 2D synthetic
 benchmarks, and `BaseTrainer` is a thin wrapper around the training loop. See
@@ -44,7 +45,9 @@ full answer. In brief: contrastive divergence when you need a calibrated
 energy and can afford MCMC inside the loss; denoising score matching for
 sampling-free EBM training; equilibrium matching for generative quality with
 few integration steps; energy matching when one time-independent potential
-should serve both transport and Boltzmann sampling.
+should serve both transport and Boltzmann sampling; flow-map losses (shortcut
+models, MeanFlow) or the drifting and W-Flow losses when generation must take
+one or a few model calls.
 
 ## How do samplers and integrators compose?
 
