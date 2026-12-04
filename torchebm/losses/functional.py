@@ -11,6 +11,7 @@ from typing import Optional, Sequence
 
 import torch
 
+from torchebm.couplings.ot import _sinkhorn_log, _source_fixed_sinkhorn_log
 from torchebm.losses.loss_utils import compute_flow_weight, mean_flat, trimmed_mean
 
 
@@ -564,6 +565,151 @@ def drifting_loss(
     return _reduce(error.reshape(error.shape[0], -1, n).mean(1), reduction)
 
 
+def _squared_dist(x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+    return (
+        x.square().sum(-1, keepdim=True) + y.square().sum(-1).unsqueeze(-2) - 2 * x @ y.mT
+    ).clamp_min_(0.0)
+
+
+def _transport_velocity(
+    cost: torch.Tensor,
+    x: torch.Tensor,
+    y: torch.Tensor,
+    reg: float,
+    tau: Optional[float],
+    n_iters: int,
+) -> torch.Tensor:
+    if tau is None:
+        plan = _sinkhorn_log(cost, reg, n_iters)
+        return plan @ y / plan.sum(-1, keepdim=True).clamp_min(1e-12) - x
+    plan = 0.5 * (
+        _source_fixed_sinkhorn_log(cost, reg, tau, n_iters)
+        + _source_fixed_sinkhorn_log(cost.mT, reg, tau, n_iters).mT
+    )
+    return x.shape[-2] * (plan @ y - plan.sum(-1, keepdim=True) * x)
+
+
+def w_flow_loss(
+    input: torch.Tensor,
+    positive: torch.Tensor,
+    second_batch: torch.Tensor,
+    unconditional: Optional[torch.Tensor] = None,
+    guidance_scale: Optional[torch.Tensor] = None,
+    reg: float = 0.05,
+    n_iters: int = 10,
+    reg_marginal: Optional[float] = None,
+    reduction: str = "mean",
+) -> torch.Tensor:
+    r"""W-Flow loss of one feature (Han et al., 2026, Eqs. 12 to 14 and 16).
+
+    \[
+    L = \big\|\phi(x) - \mathrm{sg}\big(\phi(x) + \tilde V(\phi(x))\big)\big\|^2,
+    \qquad V = T_{q,p} - T_{q,q'},
+    \]
+
+    averaged over the feature dimensions. \(V\) is the Wasserstein gradient
+    of the Sinkhorn divergence: the difference of the barycentric projections
+    of two entropic transport plans with the quadratic cost
+    \(\tfrac{1}{2}\|x - y\|^2\), one onto the positives and one onto an
+    independent second batch of generated samples (Eq. 13). With guidance the
+    field is \(V + (\omega - 1)(T_{q,p} - T_{q,\varnothing})\) (Eq. 16 with
+    \(w = \omega - 1\)), where \(T_{q,\varnothing}\) projects onto
+    unconditional data: classifier-free guidance at scale \(\omega\) applied
+    to the field. Each plan takes ``n_iters`` log-domain Sinkhorn iterations
+    with uniform marginals, and a projection divides by the row sums of its
+    plan. As in the reference code (hanjq17/W-Flow, ``drift_loss_ot.py``),
+    features are divided by the scalar \(S / \sqrt{D}\), where \(S^2\) is the
+    mean squared distance from the generated samples to the generated
+    samples, the second batch and the positives; the regularization is
+    \(\varepsilon D\); and the field is divided by its root mean square over
+    all groups and locations, so the step size is \(\eta = 1\) on the
+    normalized field and the loss value is 1. \(S\), the plans, the field
+    and the target are computed without gradients and in float32 or wider;
+    \(S\) and the root mean square are statistics of the local batch.
+
+    With ``reg_marginal`` \(\rho\), the loss is UOT-GF (Shen et al., 2026):
+    each term of the field, toward the positives, the second batch or the
+    unconditional data \(y\), is the velocity
+
+    \[
+    v_y(x_i) = n \sum_j \bar P_{ij}\,(y_j - x_i),
+    \qquad \bar P = \tfrac{1}{2}\big(P^{\to} + (P^{\leftarrow})^\top\big)
+    \]
+
+    (App. G.3), where \(P^{\to}\) transports the generated samples to \(y\)
+    and \(P^{\leftarrow}\) transports \(y\) to the generated samples. Each
+    plan keeps its source marginal exact and relaxes its target marginal by
+    \(\rho\,\mathrm{KL}\) (Eq. 12), with ``n_iters`` iterations of
+    source-fixed Sinkhorn at \(\tau = \rho / (\rho + \varepsilon)\)
+    (Algorithm 2). The field is \(v_p - v_{q'} + (\omega - 1)(v_p -
+    v_\varnothing)\) (Eq. 123), with the scaling and normalization of W-Flow
+    (App. G.5); for converged plans it tends to the W-Flow field as
+    \(\rho \to \infty\).
+
+    Args:
+        input: Features \(\phi(x)\) of the generated samples
+            \(x = f_\theta(z)\), shape (groups, n, ..., D): groups of ``n``
+            samples with one field each, such as one group per class label,
+            then any location dimensions.
+        positive: Features of the positive samples (data of each group's
+            class), shape (groups, n_pos, ..., D).
+        second_batch: Features of an independent second batch of generated
+            samples \(x' = f_\theta(z')\) of the same groups, shape
+            (groups, n', ..., D); no gradient flows into them (Sec. 3.3).
+        unconditional: Features of unconditional data (data of random
+            classes) for guidance, shape (groups, n_uncond, ..., D).
+        guidance_scale: Guidance scale \(\omega \geq 1\) of each group, shape
+            (groups,), the scale the generator receives; \(\omega = 1\) is no
+            guidance. Given together with ``unconditional``.
+        reg: Entropic regularization \(\varepsilon\), relative to the feature
+            dimension \(D\).
+        n_iters: Number of Sinkhorn iterations \(L\).
+        reg_marginal: KL relaxation strength \(\rho\) of the target marginal
+            of each plan, relative to \(D\) like ``reg``; only
+            \(\tau = \rho / (\rho + \varepsilon)\) enters. ``None`` keeps both
+            marginals exact (W-Flow).
+        reduction: ``"mean"``, ``"sum"``, or ``"none"``.
+
+    Returns:
+        Scalar loss, or shape (groups, n) for ``reduction="none"``.
+
+    Raises:
+        TypeError: If only one of ``unconditional`` and ``guidance_scale`` is
+            given.
+    """
+    if (unconditional is None) != (guidance_scale is None):
+        raise TypeError("unconditional and guidance_scale are given together")
+    n, n_second, dim = input.shape[1], second_batch.shape[1], input.shape[-1]
+    tau = None if reg_marginal is None else reg_marginal / (reg_marginal + reg)
+    dtype = torch.promote_types(input.dtype, torch.float32)
+    with torch.no_grad(), torch.autocast(input.device.type, enabled=False):
+        x = input.detach().movedim(1, -2).to(dtype)
+        y_second = second_batch.movedim(1, -2).to(dtype)
+        y_pos = positive.movedim(1, -2).to(dtype)
+        squared_dist = _squared_dist(x, torch.cat([x, y_second, y_pos], dim=-2))
+        input_scale = (squared_dist.mean().sqrt() / math.sqrt(dim)).clamp_min(1e-3)
+        cost = squared_dist[..., n:].div_(2 * input_scale.square())
+        x, y_second, y_pos = x / input_scale, y_second / input_scale, y_pos / input_scale
+        velocity = _transport_velocity(
+            cost[..., n_second:], x, y_pos, reg * dim, tau, n_iters
+        )
+        field = velocity - _transport_velocity(
+            cost[..., :n_second], x, y_second, reg * dim, tau, n_iters
+        )
+        if unconditional is not None:
+            y_uncond = unconditional.movedim(1, -2).to(dtype) / input_scale
+            w = (guidance_scale.to(dtype) - 1).reshape(-1, *(1,) * (x.ndim - 1))
+            field += w * (
+                velocity
+                - _transport_velocity(
+                    0.5 * _squared_dist(x, y_uncond), x, y_uncond, reg * dim, tau, n_iters
+                )
+            )
+        target = x + field / field.square().mean().clamp_min(1e-8).sqrt()
+    error = (input.movedim(1, -2).to(dtype) / input_scale - target).square().mean(-1)
+    return _reduce(error.reshape(error.shape[0], -1, n).mean(1), reduction)
+
+
 __all__ = [
     "contrastive_divergence_loss",
     "flow_matching_loss",
@@ -578,4 +724,5 @@ __all__ = [
     "meanflow_loss",
     "pseudo_huber_loss",
     "drifting_loss",
+    "w_flow_loss",
 ]

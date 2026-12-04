@@ -5,6 +5,20 @@ All notable changes to ∇ TorchEBM will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.5](https://github.com/soran-ghaderi/torchebm/compare/v0.9.4...v0.9.5) - 2026-12-04
+
+### Added
+
+- [`7123b6f`](https://github.com/soran-ghaderi/torchebm/commit/7123b6f70930018eba0c2bf6ac375f34ce09c5c0) - solve log-domain sinkhorn over leading batch dimensions
+- [`7dceb3c`](https://github.com/soran-ghaderi/torchebm/commit/7dceb3c9c4ca7ddda3f4a56140b68d7f0163606f) - add the w-flow loss for one-step generators
+- [`a85fab5`](https://github.com/soran-ghaderi/torchebm/commit/a85fab5ad55c104b4abcb047988cc336f9606b5e) - add source-fixed log-domain sinkhorn with a kl-relaxed target marginal
+- [`c42c107`](https://github.com/soran-ghaderi/torchebm/commit/c42c1073b5cc6a1181fff657a837e71fd106603a) - add the unbalanced ot option of uot-gf to the w-flow loss
+
+### Other
+
+- [`cd0e587`](https://github.com/soran-ghaderi/torchebm/commit/cd0e5873a6709d8ffec7fb2cd4ed5cc4f7b0346b) - add a w-flow 2d example on an imbalanced gaussian mixture
+- [`dcfa2a0`](https://github.com/soran-ghaderi/torchebm/commit/dcfa2a0e02b80ac116a8af36291c5e4ed93c3d53) - mark flow maps and one-step generators as supported
+
 ## [0.9.4](https://github.com/soran-ghaderi/torchebm/compare/v0.9.3...v0.9.4) - 2026-11-30
 
 ### Added

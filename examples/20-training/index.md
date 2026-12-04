@@ -18,7 +18,8 @@ objective to the most recent.
   trained here with the self-consistency loss of shortcut models and with
   the MeanFlow identity.
 - **One-step generators**: generators with no time input, trained here with
-  the drifting loss of Drifting models.
+  the drifting loss of Drifting models and with the W-Flow loss, which follows
+  the Wasserstein gradient flow of the Sinkhorn divergence.
 
 Start with **CD-k on Two Moons**, then **Equilibrium Matching in 2D** to sample
 one time-invariant field two ways and an explicit energy with repulsion.

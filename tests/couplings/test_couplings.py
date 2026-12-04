@@ -20,6 +20,7 @@ from torchebm.couplings.ot import (
     _auction_assignment,
     _greedy_assignment,
     _sinkhorn_log,
+    _source_fixed_sinkhorn_log,
     _unbalanced_sinkhorn_log,
 )
 
@@ -159,6 +160,16 @@ def test_sinkhorn_log_marginals_uniform():
     assert plan.sum() == pytest.approx(1.0, abs=1e-4)
 
 
+def test_sinkhorn_log_solves_leading_dimensions_independently():
+    torch.manual_seed(0)
+    cost = torch.rand(2, 3, 5, 7, dtype=torch.float64)
+    plans = _sinkhorn_log(cost, reg=0.1, n_iters=20)
+    assert plans.shape == cost.shape
+    for i in range(2):
+        for j in range(3):
+            assert torch.equal(plans[i, j], _sinkhorn_log(cost[i, j], reg=0.1, n_iters=20))
+
+
 def test_sinkhorn_coupling_seeded_reproducibility():
     coupling = SinkhornCoupling()
     x0 = torch.randn(32, 2)
@@ -183,6 +194,19 @@ def test_unbalanced_reduces_to_balanced_for_large_marginal():
     balanced = _sinkhorn_log(cost, reg=0.1, n_iters=200)
     relaxed = _unbalanced_sinkhorn_log(cost, reg=0.1, reg_marginal=1e6, n_iters=200)
     assert torch.allclose(balanced, relaxed, atol=1e-4)
+
+
+def test_source_fixed_sinkhorn_keeps_rows_exact_and_tau_one_is_balanced():
+    torch.manual_seed(0)
+    cost = torch.rand(2, 5, 7, dtype=torch.float64)
+    plan = _source_fixed_sinkhorn_log(cost, reg=0.1, tau=0.9, n_iters=3)
+    torch.testing.assert_close(plan.sum(-1), torch.full((2, 5), 0.2, dtype=torch.float64))
+    assert not torch.allclose(plan.sum(-2), torch.full((2, 7), 1 / 7, dtype=torch.float64))
+    balanced = _sinkhorn_log(cost, reg=0.1, n_iters=3)
+    tau_one = _source_fixed_sinkhorn_log(cost, reg=0.1, tau=1.0, n_iters=3)
+    torch.testing.assert_close(
+        tau_one / tau_one.sum(-1, keepdim=True), balanced / balanced.sum(-1, keepdim=True)
+    )
 
 
 def test_unbalanced_weights_uniform_on_matched_clusters():

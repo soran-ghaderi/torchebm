@@ -1,0 +1,6 @@
+title: "W-Flow in 2D"
+summary: "Train a one-step generator along the Wasserstein gradient flow of the Sinkhorn divergence on an imbalanced Gaussian mixture, and compare its mode coverage with the drifting loss."
+order: 1140
+difficulty: intermediate
+tags: [w-flow, optimal-transport, training, one-step, 2d-energy]
+entrypoint: main.py

@@ -163,13 +163,19 @@ loss = loss_fn(score, u_t, t, energy_pos, energy_neg)
 | Denoising SM | no | energy (smoothed) | annealed Langevin | fast sampling-free training, noise scale acceptable |
 | Flow matching | no | velocity field | `FlowSampler` ODE/SDE | pure generative transport, standard diffusion-style recipes |
 | Equilibrium matching | no | field (implicit) or energy (EqM-E) | `FlowSampler` ODE, or iteration of the field | generative quality with few integration steps |
+| Mixed-field matching | no | field with time input \(\min(t, a)\) | `MixedFieldSampler`: transport to \(a\), then refinement | refinement without losing the mode proportions of the data |
 | Energy matching | phase 2 only | energy | one Langevin sweep | one potential for both transport and Boltzmann sampling |
+| Flow maps (shortcut, MeanFlow) | no | two-time average velocity | `FlowMapSampler`, one to a few jumps | one-step or few-step generation trained from scratch |
+| Drifting, W-Flow | one generator call (two for W-Flow) | one-step generator | one model call | one-step generation with a pretrained feature encoder; W-Flow also covers small modes |
 
 Objectives with inner sampling fit an energy by approximate maximum likelihood
 at the cost of MCMC at every update. Transport objectives train by regression
 and generate in a fixed number of steps; equilibrium and energy matching
 apply that regime to time-invariant models, and EqM-E and energy matching keep
-a scalar energy.
+a scalar energy. Flow-map losses learn jumps along the path by
+self-consistency; the drifting and W-Flow losses regress generated samples
+onto targets moved by a field in feature space, with no path and no time
+input.
 
 ## Runnable counterparts
 
@@ -179,6 +185,12 @@ a scalar energy.
 - [Equilibrium Matching in 2D](../examples/20-training/03-equilibrium-matching/01-equilibrium-matching-2d.md)
 - [Mixed-Field Matching in 2D](../examples/20-training/03-equilibrium-matching/02-mixed-field-matching-2d.md)
 - [Energy Matching in 2D](../examples/20-training/04-energy-matching/01-energy-matching-2d.md)
+- [Flow Matching in 2D](../examples/20-training/06-flow-matching/01-flow-matching-2d.md)
+- [Shortcut Models in 2D](../examples/20-training/07-flow-maps/01-shortcut-2d.md)
+- [MeanFlow in 2D](../examples/20-training/07-flow-maps/02-meanflow-2d.md)
+- [Improved MeanFlow in 2D](../examples/20-training/07-flow-maps/03-imeanflow-2d.md)
+- [Drifting Models in 2D](../examples/20-training/08-one-step-generators/01-drifting-2d.md)
+- [W-Flow in 2D](../examples/20-training/08-one-step-generators/02-w-flow-2d.md)
 
 [^1]: G. E. Hinton. Training products of experts by minimizing contrastive divergence. *Neural Computation*, 14(8), 2002.
 [^2]: A. Hyvärinen. Estimation of non-normalized statistical models by score matching. *JMLR*, 6, 2005.
