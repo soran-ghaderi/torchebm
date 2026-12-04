@@ -45,11 +45,30 @@ class WFlowLoss(BaseLoss):
     instead of summing, a constant factor that matters only through gradient
     clipping.
 
+    With ``reg_marginal``, the loss is UOT-GF (Shen et al., 2026): each plan
+    keeps its source marginal exact and relaxes its target marginal by a KL
+    penalty, and each term of \(V\) uses the average \(\bar P\) of the plan
+    from the generated samples to the targets \(y_j\) and the transposed plan
+    from the targets to the generated samples (App. G.3):
+
+    \[
+    v_y(x_i) = n \sum_j \bar P_{ij}\,(y_j - x_i),
+    \qquad V = v_p - v_{q'}.
+    \]
+
+    Targets that are over-represented in a batch then receive less mass.
+
     Args:
         reg: Entropic regularization \(\varepsilon\), relative to the feature
             dimension; the paper uses 0.05, and 0.01 for XL/2.
         n_iters: Number of Sinkhorn iterations \(L\); the paper uses 10, and
             1 for L/2 and XL/2.
+        reg_marginal: KL relaxation strength \(\rho\) of the target marginal
+            of each plan, relative to the feature dimension like ``reg``;
+            ``None`` keeps both marginals exact (W-Flow). UOT-GF uses
+            \(\tau = \rho / (\rho + \varepsilon) = 0.985\) with
+            \(\varepsilon = 0.05\) and \(L = 10\) for every model (Table 5),
+            that is \(\rho \approx 3.283\) (App. G.9).
         **kwargs: Keyword arguments of `BaseLoss`: ``reduction`` (``"mean"``,
             ``"sum"``, or ``"none"``), ``dtype`` and ``device``.
 
@@ -117,14 +136,23 @@ class WFlowLoss(BaseLoss):
         ```
     """
 
-    def __init__(self, reg: float = 0.05, n_iters: int = 10, **kwargs):
+    def __init__(
+        self,
+        reg: float = 0.05,
+        n_iters: int = 10,
+        reg_marginal: Optional[float] = None,
+        **kwargs,
+    ):
         super().__init__(**kwargs)
         if reg <= 0:
             raise ValueError(f"reg must be positive, got {reg}")
         if n_iters <= 0:
             raise ValueError(f"n_iters must be positive, got {n_iters}")
+        if reg_marginal is not None and reg_marginal <= 0:
+            raise ValueError(f"reg_marginal must be positive, got {reg_marginal}")
         self.reg = float(reg)
         self.n_iters = int(n_iters)
+        self.reg_marginal = None if reg_marginal is None else float(reg_marginal)
 
     def forward(
         self,
@@ -161,17 +189,23 @@ class WFlowLoss(BaseLoss):
                 guidance_scale,
                 self.reg,
                 self.n_iters,
+                self.reg_marginal,
                 self.reduction,
             )
         unconditional = [None] * len(input) if unconditional is None else unconditional
         losses = [
-            w_flow_loss(i, p, s, u, guidance_scale, self.reg, self.n_iters, self.reduction)
+            w_flow_loss(
+                i, p, s, u, guidance_scale, self.reg, self.n_iters, self.reg_marginal, self.reduction
+            )
             for i, p, s, u in zip(input, positive, second_batch, unconditional)
         ]
         return torch.stack(losses).sum(0)
 
     def __repr__(self) -> str:
-        return f"{type(self).__name__}(reg={self.reg}, n_iters={self.n_iters})"
+        return (
+            f"{type(self).__name__}(reg={self.reg}, n_iters={self.n_iters}, "
+            f"reg_marginal={self.reg_marginal})"
+        )
 
 
 __all__ = ["WFlowLoss"]

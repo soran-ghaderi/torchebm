@@ -176,7 +176,14 @@ COMPONENT_OVERRIDES: Dict[str, Dict[str, Any]] = {
     "ShortcutLoss": {"model_type": "velocity", "on_outputs": True},
     "MeanFlowLoss": {"model_type": "velocity", "on_outputs": True},
     "DriftingLoss": {"model_type": "velocity", "on_outputs": True},
-    "WFlowLoss": {"model_type": "velocity", "on_outputs": True},
+    "WFlowLoss": {
+        "model_type": "velocity",
+        "on_outputs": True,
+        "variants": {
+            "WFlowLoss": {},
+            "w_flow_unbalanced": {"init_kwargs": {"reg_marginal": 3.283}},
+        },
+    },
     "MixedFieldMatchingLoss": {"model_type": "velocity", "on_outputs": True},
     "EnergyMatchingLoss": {
         "model_type": "ebm",
