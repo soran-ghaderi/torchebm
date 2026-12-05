@@ -467,6 +467,34 @@ def pseudo_huber_loss(
     return _reduce(torch.sqrt(squared_norm + c**2) - c, reduction, weight)
 
 
+def stop_gradient_loss(
+    input: torch.Tensor,
+    target: torch.Tensor,
+    weight: Optional[torch.Tensor] = None,
+    reduction: str = "mean",
+) -> torch.Tensor:
+    r"""Squared error to a stop-gradient target.
+
+    \[
+    L = w\, \big\|x - \mathrm{sg}(y)\big\|^2
+    \]
+
+    with the squared norm summed over the non-batch dimensions. The gradient
+    with respect to \(x\) is \(2w\,(x - y)\), so a gradient step moves \(x\)
+    toward \(y\).
+
+    Args:
+        input: Model output \(x\), shape (batch_size, ...).
+        target: Target \(y\), same shape; no gradient flows into it.
+        weight: Per-sample weight \(w\), shape (batch_size,).
+        reduction: ``"mean"``, ``"sum"``, or ``"none"``.
+
+    Returns:
+        Scalar loss, or shape (batch_size,) for ``reduction="none"``.
+    """
+    return _reduce((input - target.detach()).square().flatten(1).sum(1), reduction, weight)
+
+
 def drifting_loss(
     input: torch.Tensor,
     positive: torch.Tensor,
@@ -723,6 +751,7 @@ __all__ = [
     "adaptive_weight",
     "meanflow_loss",
     "pseudo_huber_loss",
+    "stop_gradient_loss",
     "drifting_loss",
     "w_flow_loss",
 ]
