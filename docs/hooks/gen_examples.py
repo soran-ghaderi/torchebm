@@ -1,7 +1,7 @@
 r"""MkDocs hook that auto-generates example pages from ``examples/`` in memory.
 
-The examples tree is a uniform **folder-per-example gallery**: every example is a
-self-contained directory that carries a ``meta.yaml`` (the discovery signal and the
+The examples tree has one folder per example: every example is a
+self-contained directory that contains a ``meta.yaml`` (the discovery signal and the
 single source of metadata). A directory with ``meta.yaml`` is one example; the hook
 never recurses into it. Anything without ``meta.yaml`` (helpers, the old loose
 examples, ``_shared``/``vendor``/``__pycache__``) is ignored, so the legacy files can
@@ -16,10 +16,13 @@ written to disk):
     -> code, one section per file (entrypoint first, plot.py excluded)
 
 Pages are text-only by design: no thumbnails, no embedded images, no committed
-figure assets. The learning narrative is driven by a global ``order`` integer in
+figure assets. The order of the examples is set by a global ``order`` integer in
 each ``meta.yaml`` (numeric folder prefixes like ``00-`` are readability hints
-only). The nav and the per-tier index tables are sorted by ``order``
-(filename-sort fallback).
+only). Every tier and section folder gets an index page with a table of the
+examples below it, attached to its nav entry as in the API reference. In the
+nav, examples have a level badge and folders an example-count badge, in the
+style of the mkdocstrings symbol badges. The nav and the index tables are
+sorted by ``order`` (filename-sort fallback).
 
 Registered in ``mkdocs.yml`` under ``hooks:``. Uses ``on_config`` (discover, render,
 rebuild nav) and ``on_files`` (inject the pages).
@@ -47,9 +50,10 @@ DEFAULT_BRANCH = "master"
 META_FILE = "meta.yaml"
 INDEX_FILE = "index.md"  # a folder's prose, mirroring the docs/ convention
 EXCLUDE_DIRS = {"__pycache__", "vendor", "assets", "configs"}
-EXCLUDE_CODE = {"plot.py"}  # viz companions: kept in repo, not shown in the lesson page
+EXCLUDE_CODE = {"plot.py"}  # plotting scripts: kept in the repository, not shown on the example page
 CODE_SUFFIXES = (".py", ".sh")
 LANGUAGE_ALIASES = {"yml": "yaml", "md": "markdown", "py": "python", "sh": "bash"}
+LEVELS = ("intro", "intermediate", "advanced")
 
 # Populated in on_config, consumed in on_files. src_uri -> markdown content.
 _generated: dict[str, str] = {}
@@ -68,6 +72,25 @@ def _title(text: str) -> str:
     for pattern, repl in subs.items():
         text = re.sub(rf"\b{pattern}\b", repl, text, flags=re.IGNORECASE)
     return text
+
+
+def _level_symbol(level: str) -> str:
+    r"""Level badge in the style of the mkdocstrings symbol badges; labels and colors live in ``extra.css``."""
+    if level not in LEVELS:
+        return ""
+    return f'<code class="doc-symbol doc-symbol-nav doc-symbol-{level}" title="{level}"></code>'
+
+
+def _count_symbol(n: int) -> str:
+    r"""Example-count badge of a nav section, styled like the level badges."""
+    if not n:
+        return ""
+    title = f"{n} example" + ("s" if n > 1 else "")
+    return f'<code class="doc-symbol doc-symbol-nav doc-symbol-examples" data-count="{n}" title="{title}"></code>'
+
+
+def _n_examples(node: Any) -> int:
+    return 1 if isinstance(node, str) else sum(_n_examples(v) for v in node.values())
 
 
 def _nav_label(segment: str) -> str:
@@ -187,7 +210,7 @@ class Example:
     def _badge_line(self) -> str:
         bits: list[str] = []
         if self.difficulty:
-            bits.append(self.difficulty)
+            bits.append(_level_symbol(self.difficulty) or self.difficulty)
         if self.status and self.status != "stable":
             bits.append(self.status)
         if self.summary:
@@ -210,9 +233,10 @@ class Example:
         return "\n".join(parts)
 
     def generate(self, base: str) -> str:
-        parts: list[str] = []
+        front: dict[str, Any] = {"title": self.title}
         if self.tags:
-            parts += ["---", yaml.safe_dump({"tags": self.tags}).strip(), "---", ""]
+            front["tags"] = self.tags
+        parts = ["---", yaml.safe_dump(front, sort_keys=False).strip(), "---", ""]
         parts += [f"# {self.title}", ""]
         badge = self._badge_line()
         if badge:
@@ -254,34 +278,35 @@ def _doc_src_path(example: Example) -> str:
     return f"examples/{rel.as_posix()}.md"
 
 
-def _render_table(items: list[tuple[str, Example]], category: str) -> str:
+def _render_table(items: list[tuple[str, Example]], directory: str) -> str:
     if not items:
         return ""
-    prefix = f"examples/{category}/"
+    prefix = f"examples/{directory}/"
     lines = ["| Example | Summary | Level |", "| --- | --- | --- |"]
     for src, ex in sorted(items, key=lambda it: (it[1].order, it[0])):
         rel = src[len(prefix):] if src.startswith(prefix) else Path(src).name
-        level = ex.difficulty
+        level = _level_symbol(ex.difficulty) or ex.difficulty
         if ex.status and ex.status != "stable":
             level = f"{level} ({ex.status})" if level else ex.status
         lines.append(f"| [{ex.title}]({rel}) | {ex.summary} | {level} |")
     return "\n".join(lines)
 
 
-def _render_tier_index(category: str, items: list[tuple[str, Example]], base: str) -> str:
-    readme = EXAMPLES_DIR / category / INDEX_FILE
+def _render_index(directory: str, items: list[tuple[str, Example]], base: str) -> str:
+    r"""Index page of a tier or section folder: its ``index.md`` prose, then a table of its examples."""
+    readme = EXAMPLES_DIR / directory / INDEX_FILE
     if readme.exists():
         head = _fix_relative_links(readme.read_text(encoding="utf-8").rstrip(), readme, base)
     else:
-        head = f"# {_nav_label(category)}"
-    table = _render_table(items, category)
+        head = f"# {_nav_label(Path(directory).name)}"
+    table = _render_table(items, directory)
     return head + ("\n\n" + table if table else "") + "\n"
 
 
 def _render_overview(base: str) -> str:
     r"""The Examples section landing page, rendered from ``examples/index.md``.
 
-    The curriculum spec in the repository is the single source: it is what a
+    ``examples/index.md`` in the repository is the single source: it is what a
     contributor reads on GitHub and what a user reads on the site.
     """
     readme = EXAMPLES_DIR / INDEX_FILE
@@ -299,14 +324,17 @@ def _eff_order(value: Any, order_map: dict[str, float]) -> float:
 
 
 def _tree_to_nav(
-    tree: dict[str, Any], order_map: dict[str, float], title_map: dict[str, str]
+    tree: dict[str, Any], prefix: str, order_map: dict[str, float], title_map: dict[str, str]
 ) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     for name, value in sorted(tree.items(), key=lambda kv: (_eff_order(kv[1], order_map), kv[0])):
         if isinstance(value, str):
             items.append({title_map.get(value) or _nav_label(Path(name).stem): value})
         else:
-            items.append({_nav_label(name): _tree_to_nav(value, order_map, title_map)})
+            section = f"{prefix}{name}/"
+            children = _tree_to_nav(value, section, order_map, title_map)
+            label = _count_symbol(_n_examples(value)) + _nav_label(name)
+            items.append({label: [f"{section}{INDEX_FILE}", *children]})
     return items
 
 
@@ -322,7 +350,7 @@ def _build_entries(
         for part in parts[:-1]:
             node = node.setdefault(part, {})
         node[parts[-1]] = src
-    return _tree_to_nav(tree, order_map, title_map)
+    return _tree_to_nav(tree, prefix, order_map, title_map)
 
 
 def _build_examples_section(
@@ -341,13 +369,15 @@ def _build_examples_section(
             if len(parts) == 3 and parts[0] == "examples" and parts[2] == "index.md":
                 category = parts[1]
                 used.add(category)
-                entries = _build_entries(category, by_category.get(category, []), order_map, title_map)
-                result.append({label: [{"Overview": target}, *entries]})
+                srcs = by_category.get(category, [])
+                entries = _build_entries(category, srcs, order_map, title_map)
+                result.append({_count_symbol(len(srcs)) + label: [target, *entries]})
                 continue
         result.append(child)
 
     for category in sorted(c for c in by_category if c not in used):
-        result.append({_nav_label(category): _build_entries(category, by_category[category], order_map, title_map)})
+        label = _count_symbol(len(by_category[category])) + _nav_label(category)
+        result.append({label: _build_entries(category, by_category[category], order_map, title_map)})
 
     return result
 
@@ -387,7 +417,7 @@ def on_config(config: Any) -> Any:
 
     order_map: dict[str, float] = {}
     title_map: dict[str, str] = {}
-    by_cat: dict[str, list[tuple[str, Example]]] = {}
+    by_dir: dict[str, list[tuple[str, Example]]] = {}
 
     for example in _discover_examples():
         src = _doc_src_path(example)
@@ -395,22 +425,24 @@ def on_config(config: Any) -> Any:
             continue  # curated on-disk page wins
         _generated[src] = example.generate(base)
         order_map[src] = example.order
-        title_map[src] = example.title
-        category = src.split("/")[1]
-        by_cat.setdefault(category, []).append((src, example))
+        title_map[src] = _level_symbol(example.difficulty) + example.title
+        folders = src.split("/")[1:-1]
+        for depth in range(1, len(folders) + 1):
+            by_dir.setdefault("/".join(folders[:depth]), []).append((src, example))
+    by_cat = {directory: items for directory, items in by_dir.items() if "/" not in directory}
 
-    # Section overview (from examples/index.md) and tier index pages (from
-    # examples/<tier>/index.md + the example table). A curated on-disk page,
-    # should one ever be added, still wins.
+    # Section overview (from examples/index.md) and one index page per tier and
+    # section folder (its index.md + the example table). A curated on-disk
+    # page, should one ever be added, still wins.
     if not (DOCS_DIR / "examples/index.md").exists():
         _generated["examples/index.md"] = _render_overview(base)
 
     nav = config.get("nav") or []
-    for category in dict.fromkeys(_examples_nav_tiers(nav) + list(by_cat)):
-        idx = f"examples/{category}/index.md"
+    for directory in dict.fromkeys(_examples_nav_tiers(nav) + list(by_dir)):
+        idx = f"examples/{directory}/index.md"
         if idx in _generated or (DOCS_DIR / idx).exists():
             continue
-        _generated[idx] = _render_tier_index(category, by_cat.get(category, []), base)
+        _generated[idx] = _render_index(directory, by_dir.get(directory, []), base)
 
     by_category_uris = {cat: [src for src, _ in items] for cat, items in by_cat.items()}
     _inject_nav(config, by_category_uris, order_map, title_map)

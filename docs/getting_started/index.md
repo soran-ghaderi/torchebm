@@ -18,7 +18,7 @@ library is built around.
 pip install torchebm
 ```
 
-The only hard dependencies are PyTorch and NumPy. A CUDA-enabled PyTorch build
+The only dependency is PyTorch (`torch>=2.10`). A CUDA-enabled PyTorch build
 is recommended for training; every snippet below also runs on CPU.
 
 ## Sample from an energy
@@ -134,8 +134,8 @@ the interpolant selects how noise is paired with data.
 
 ## Where to go next
 
-- [Concepts](../concepts/index.md): the theory, and how the components compose
-  into EBMs, diffusion, flow matching, Schrödinger bridges, and beyond.
-- [Examples](../examples/index.md): a runnable, CI-tested curriculum from energy
-  landscapes to full training recipes.
+- [Concepts](../concepts/index.md): models, losses and samplers, and the design
+  choices of each method.
+- [Examples](../examples/index.md): runnable scripts, from energy landscapes to
+  training on data.
 - [API Reference](../api/index.md): signatures and details for every component.

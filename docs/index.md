@@ -38,195 +38,6 @@ icon: octicons/home-fill-16
       <img src="https://img.shields.io/github/stars/soran-ghaderi/torchebm?style=social&label=" alt="" class="home-star-count" loading="lazy">
     </a>
   </div>
-    <style>
-    .md-content h1:first-child { display: none; }
-    .home-top {
-      text-align: center;
-      padding: 0 0 20px;
-      margin-bottom: 20px;
-    }
-    .home-nabla {
-      display: block;
-      margin: 0 auto 20px;
-      width: 220px;
-      height: 220px;
-      max-width: 60vw;
-    }
-    .home-title {
-      font-size: 3.2em;
-      font-weight: 700;
-      font-family: Raleway, sans-serif;
-      letter-spacing: 0.5px;
-      line-height: 1.1;
-      margin-bottom: 16px;
-    }
-    .home-torch {
-      background: linear-gradient(90deg, #C7FF00, #C7FF4C);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-      text-shadow: none;
-      filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);
-    }
-    .home-ebm {
-      background: linear-gradient(90deg, #00c6ff, #0072ff);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-      text-shadow: none;
-      filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);
-    }
-    .home-berry {
-      font-size: 0.5em;
-      vertical-align: super;
-      -webkit-text-fill-color: initial;
-    }
-    .home-tagline {
-      font-size: 1.2em;
-      max-width: 700px;
-      margin: 0 auto 24px;
-      line-height: 1.6;
-      color: var(--md-default-fg-color--light);
-    }
-    .home-actions {
-      display: flex;
-      justify-content: center;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-    /* Badges */
-    .home-badges {
-      text-align: center;
-      margin: 8px 0 0;
-      line-height: 2;
-    }
-    .home-badges a { text-decoration: none; }
-    .home-badges img { vertical-align: middle; margin: 2px 1px; }
-
-    /* Demo animations */
-    .home-demos {
-      display: flex;
-      justify-content: center;
-      gap: 20px;
-      flex-wrap: wrap;
-      margin: 24px 0 8px;
-    }
-    .home-demo {
-      text-align: center;
-      margin: 0;
-      flex: 1;
-      min-width: 280px;
-      max-width: 50%;
-    }
-    .home-demo img {
-      width: 100%;
-      border-radius: 8px;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-    }
-    .home-demo figcaption {
-      margin-top: 10px;
-      font-size: 0.9em;
-      color: var(--md-default-fg-color--light);
-    }
-    .home-demo-caption {
-      text-align: center;
-      font-size: 0.85em;
-      color: var(--md-default-fg-color--light);
-      margin-top: 0;
-    }
-
-    /* Hero star button */
-    .home-star-btn {
-      position: relative;
-    }
-    .home-star-count {
-      height: 20px;
-      vertical-align: middle;
-      margin-left: 6px;
-      opacity: 0.7;
-    }
-
-    /* Post-quickstart star callout */
-    .home-star-callout {
-      text-align: center;
-      margin: 32px auto;
-      padding: 24px 32px;
-      max-width: 600px;
-      border-radius: 12px;
-      border: 1px solid var(--md-default-fg-color--lightest);
-      background: var(--md-code-bg-color);
-    }
-    .home-star-callout p {
-      margin: 0 0 16px;
-      font-size: 1.05em;
-      line-height: 1.5;
-    }
-    .home-star-callout-btn {
-      font-size: 0.95em;
-    }
-
-    /* Footer links */
-    .home-footer {
-      text-align: center;
-      font-size: 0.9em;
-      color: var(--md-default-fg-color--light);
-      margin-top: 32px;
-      padding-top: 16px;
-      border-top: 1px solid var(--md-default-fg-color--lightest);
-    }
-
-    /* Built with TorchEBM */
-    .home-papers {
-      border-top: 1px solid var(--md-default-fg-color--lightest);
-    }
-    .md-typeset .home-paper {
-      display: grid;
-      grid-template-columns: 3.5em 1fr auto;
-      align-items: baseline;
-      gap: 16px;
-      padding: 12px 10px;
-      border-bottom: 1px solid var(--md-default-fg-color--lightest);
-      color: inherit;
-      transition: background-color 0.2s, box-shadow 0.2s;
-    }
-    .md-typeset a.home-paper:hover {
-      color: inherit;
-      background-color: var(--md-accent-fg-color--transparent);
-      box-shadow: inset 3px 0 var(--md-accent-fg-color);
-    }
-    .home-paper-year {
-      font-family: var(--md-code-font-family);
-      font-size: 0.85em;
-      color: var(--md-default-fg-color--light);
-    }
-    .home-paper-title {
-      font-weight: 600;
-    }
-    .home-paper-title small {
-      display: block;
-      font-weight: 400;
-      color: var(--md-default-fg-color--light);
-    }
-    .home-paper-tag {
-      font-size: 0.75em;
-      font-weight: 600;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      white-space: nowrap;
-      padding: 2px 10px;
-      border-radius: 999px;
-      border: 1px solid var(--md-typeset-a-color);
-      color: var(--md-typeset-a-color);
-    }
-
-    @media (max-width: 600px) {
-      .home-nabla { width: 160px; height: 160px; }
-      .home-title { font-size: 2.4em; }
-      .home-tagline { font-size: 1em; padding: 0 16px; }
-      .home-demo { min-width: 100%; max-width: 100%; }
-    }
-  </style>
-
 </div>
 
 
@@ -250,7 +61,7 @@ icon: octicons/home-fill-16
 A PyTorch library of composable, GPU-first primitives for energy-based models,
 diffusion, flow matching, and equilibrium and energy matching. Every method is a
 composition of the same parts: models, paths, couplings, objectives, samplers
-and integrators. See [Design and Scope](concepts/design.md).
+and integrators. See [Concepts](concepts/index.md).
 
 ---
 
@@ -298,7 +109,7 @@ loss = loss_fn(model(x_t, y=y), u_t, t)
 samples = sampler(model, torch.randn_like(x1), n_steps=249, model_kwargs={"y": y})
 ```
 
-??? example "Full recipe as in the paper: VAE moments encoded once, EMA, guidance and decoding"
+??? example "Full setup as in the paper: VAE moments encoded once, EMA, guidance and decoding"
 
     ```python
     import torch

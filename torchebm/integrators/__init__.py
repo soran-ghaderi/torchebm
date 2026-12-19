@@ -1,4 +1,4 @@
-r"""Integrators for solving differential equations in energy-based models.
+r"""Numerical integrators for ODEs, SDEs and Hamiltonian dynamics.
 
 Integrators are lazy-loaded to avoid importing all 8 submodules at
 package import time.  Direct imports still work:

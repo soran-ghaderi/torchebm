@@ -49,7 +49,7 @@ A PyTorch library of composable, GPU-first primitives for energy-based models, d
 | **Sampler** | the dynamics that generate | `torchebm.samplers` |
 | **Integrator** | how the dynamics are discretized | `torchebm.integrators` |
 
-📚 [Documentation](https://soran-ghaderi.github.io/torchebm/) · 🧭 [Design and scope](https://soran-ghaderi.github.io/torchebm/latest/concepts/design/) · ⚡ [Benchmarks](https://soran-ghaderi.github.io/torchebm-benchmarks/)
+📚 [Documentation](https://soran-ghaderi.github.io/torchebm/) · 🧭 [Concepts](https://soran-ghaderi.github.io/torchebm/latest/concepts/) · ⚡ [Benchmarks](https://soran-ghaderi.github.io/torchebm-benchmarks/)
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/soran-ghaderi/torchebm/master/docs/assets/animations/8gaussians_flow.gif" alt="Equilibrium matching transporting noise onto eight gaussians" width="700"/>
@@ -68,8 +68,13 @@ A PyTorch library of composable, GPU-first primitives for energy-based models, d
 | `DenoisingScoreMatchingLoss` | match the score of noise-perturbed data | no |
 | `SlicedScoreMatchingLoss` | estimate the Hessian trace by random projections | no |
 | `FlowMatchingLoss` | regress a time-conditioned velocity onto the conditional velocity of a path | no |
-| `EquilibriumMatchingLoss` | regress a time-invariant field (implicit) or the gradient of a potential (EqM-E) onto the scaled path velocity; generate by ODE integration or fixed-point iteration | no |
-| `EnergyMatchingLoss` | one time-independent potential: optimal-transport flow warm-up, then contrastive sharpening of its Boltzmann density | phase two only |
+| `EquilibriumMatchingLoss` | regress a time-invariant field (implicit) or the gradient of an energy (EqM-E) onto the scaled path velocity; generate by ODE integration or fixed-point iteration | no |
+| `MixedFieldMatchingLoss` | one field with time input `min(t, a)`: a transport field below the threshold `a`, one time-invariant refinement field above it | no |
+| `EnergyMatchingLoss` | one time-invariant energy: OT flow matching, then a contrastive term with Langevin negatives | phase two only |
+| `ShortcutLoss` | a two-time model of the average velocity over a jump, trained by self-consistency of two half jumps | no |
+| `MeanFlowLoss` | a two-time model of the average velocity, trained by the MeanFlow identity; one-step generation | no |
+| `DriftingLoss` | a one-step generator whose samples are regressed onto stop-gradient targets moved by a drifting field, in the features of a pretrained encoder | one generator call |
+| `WFlowLoss` | a one-step generator trained along the Wasserstein gradient flow of a balanced or unbalanced Sinkhorn divergence, in the features of a pretrained encoder | two generator calls |
 
 ### Samplers (`torchebm.samplers`)
 
@@ -81,6 +86,8 @@ A PyTorch library of composable, GPU-first primitives for energy-based models, d
 | `GradientDescentSampler` | noise-free steps along the model's field: descent on an energy, fixed-point iteration on a general field |
 | `NesterovSampler` | the same steps with Nesterov momentum |
 | `FlowSampler` | continuous-time generation: `mode="ode"` (probability flow) or `mode="sde"` (diffusion), from velocity, score, or noise predictions |
+| `MixedFieldSampler` | transport up to the threshold `a`, then fixed-point iteration of the refinement field |
+| `FlowMapSampler` | one or a few jumps of a flow map |
 
 ### Numerical integrators (`torchebm.integrators`)
 
@@ -138,7 +145,7 @@ samples = sampler(model, torch.randn_like(x1), n_steps=249, model_kwargs={"y": y
 ```
 
 <details>
-<summary>Full recipe as in the paper: VAE moments encoded once, EMA, guidance and decoding</summary>
+<summary>Full setup as in the paper: VAE moments encoded once, EMA, guidance and decoding</summary>
 
 ```python
 import torch
@@ -207,7 +214,7 @@ with torch.no_grad():
 
 ### Energy matching
 
-<a href="https://arxiv.org/abs/2504.10612">Energy Matching: Unifying Flow Matching and Energy-Based Models</a>, Balcerak et al. 2025. One time-independent potential: an OT flow warm-up, then contrastive sharpening near the data.
+<a href="https://arxiv.org/abs/2504.10612">Energy Matching: Unifying Flow Matching and Energy-Based Models</a>, Balcerak et al. 2025. One time-invariant energy: OT flow matching, then a contrastive term with Langevin negatives.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/soran-ghaderi/torchebm/master/docs/assets/images/papers/energy_matching_transport.png" alt="Action matching, OT flow matching, EBM and energy matching transporting eight gaussians onto two moons" width="820"/>
@@ -226,10 +233,10 @@ model = EnergyMLP(prediction_type=("energy", "score"))
 coupling, path = SinkhornCoupling(reg=0.01), LinearInterpolant()
 loss_fn = EnergyMatchingLoss(lambda_cd=2.0)
 optimizer = torch.optim.Adam(model.parameters(), lr=1e-4)
-langevin_sweep = LangevinDynamics(
+annealed_langevin = LangevinDynamics(
     step_size=0.01, noise_scale=TemperatureScheduler(epsilon_max=0.15, tau_star=0.8, n_steps=200)
 )
-langevin_hold = LangevinDynamics(step_size=0.01, noise_scale=0.15 ** 0.5)
+langevin = LangevinDynamics(step_size=0.01, noise_scale=0.15 ** 0.5)
 
 for step in range(22_000):
     x1 = data[torch.randint(len(data), (128,))]
@@ -240,8 +247,8 @@ for step in range(22_000):
     if step < 20_000:
         loss = loss_fn(score, u_t, t)
     else:
-        negatives = torch.cat([langevin_sweep(model, x0[:64], n_steps=200),
-                               langevin_hold(model, x1[64:], n_steps=200)])
+        negatives = torch.cat([annealed_langevin(model, x0[:64], n_steps=200),
+                               langevin(model, x1[64:], n_steps=200)])
         loss = loss_fn(score, u_t, t, model(x1)[0], model(negatives)[0])
     optimizer.zero_grad(); loss.backward(); optimizer.step()
 
@@ -326,7 +333,7 @@ x1 = FlowSampler(integrator="heun")(model, x0, n_steps=50)
 
 ### Contrastive divergence
 
-<a href="https://www.cs.toronto.edu/~hinton/absps/tr00-004.pdf">Training products of experts by minimizing contrastive divergence</a>, Hinton 2002, with the deep-EBM recipe of <a href="https://arxiv.org/abs/1903.08689">Du & Mordatch 2019</a>. Push the energy down on data and up on short-run MCMC negatives.
+<a href="https://www.cs.toronto.edu/~hinton/absps/tr00-004.pdf">Training products of experts by minimizing contrastive divergence</a>, Hinton 2002, with the deep-EBM training setup of <a href="https://arxiv.org/abs/1903.08689">Du & Mordatch 2019</a>. Lowers the energy of data and raises it on short-run MCMC negatives.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/soran-ghaderi/torchebm/master/docs/assets/images/papers/contrastive_divergence_replay_buffer.png" alt="Replay buffer, Langevin negatives, and the CD objective" width="520"/>
@@ -430,16 +437,12 @@ samples = sampler(model, torch.randn(1000, 2), n_steps=200)
 
 Runnable and tested in CI: [`examples/`](https://github.com/soran-ghaderi/torchebm/tree/master/examples), also on the [website](https://soran-ghaderi.github.io/torchebm/latest/examples/).
 
-| Tier | You learn to |
+| Tier | Covers |
 |---|---|
-| [`00-foundations/`](https://github.com/soran-ghaderi/torchebm/tree/master/examples/00-foundations) | work with energies, datasets, schedulers, and interpolants |
-| [`10-sampling/`](https://github.com/soran-ghaderi/torchebm/tree/master/examples/10-sampling) | sample a fixed target with MCMC, parallel chains, integrators, and flows |
-| [`20-training/`](https://github.com/soran-ghaderi/torchebm/tree/master/examples/20-training) | learn a target: CD, persistent CD, score matching, equilibrium and energy matching, couplings |
-| [`90-showcase/`](https://github.com/soran-ghaderi/torchebm/tree/master/examples/90-showcase) | study end-to-end demos that push the components |
-
-```bash
-python examples/10-sampling/01-mcmc/01-langevin-101/main.py
-```
+| [`00-foundations/`](https://github.com/soran-ghaderi/torchebm/tree/master/examples/00-foundations) | energies, datasets, schedulers and interpolants |
+| [`10-sampling/`](https://github.com/soran-ghaderi/torchebm/tree/master/examples/10-sampling) | sampling fixed, known targets: MCMC, parallel chains, integrators and flows |
+| [`20-training/`](https://github.com/soran-ghaderi/torchebm/tree/master/examples/20-training) | training models on data: CD, score matching, equilibrium, mixed-field, energy and flow matching, couplings, flow maps and one-step generators |
+| [`90-showcase/`](https://github.com/soran-ghaderi/torchebm/tree/master/examples/90-showcase) | longer scripts that write animations |
 
 ## Contributing
 

@@ -6,108 +6,92 @@ icon: material/help-circle-outline
 
 # Frequently Asked Questions
 
-## What is TorchEBM, and what is it not?
+## What is TorchEBM?
 
 TorchEBM is a PyTorch library of composable primitives for generative models
-that learn dynamics on data space: energies and fields, samplers, losses,
+built from fields on data space: energies and vector fields, samplers, losses,
 interpolants, couplings, integrators, and schedulers. It covers EBMs,
-diffusion, flow matching, equilibrium and energy matching, flow maps, and
-one-step generators; Schrödinger bridges and discrete or manifold state spaces
-are on the roadmap.
-It ships no
-pretrained checkpoints and no dataset loaders beyond the 2D synthetic
-benchmarks, and `BaseTrainer` is a thin wrapper around the training loop. See
-[Design and Scope](../concepts/design.md).
+diffusion, flow matching, equilibrium, mixed-field and energy matching, flow
+maps, and one-step generators; Schrödinger bridges and discrete or manifold
+data spaces are on the roadmap. See [Concepts](../concepts/index.md).
 
-## Is every model in TorchEBM an energy-based model?
+## Which kinds of models does TorchEBM support?
 
-No. Energy-based models are the case where the model is a scalar potential and
-samples come from its gradient. Flow-matching velocities, diffusion scores and
-the implicit equilibrium-matching field are vector fields that need not be
-gradients of any energy. The library takes its name from EBMs; the
-[Design and Scope](../concepts/design.md) page places both kinds of model.
+Scalar fields, vector fields and one-step generators. An energy-based model is
+a scalar field, an energy, sampled through its gradient. Flow-matching
+velocities, diffusion scores and the implicit equilibrium-matching field are
+vector fields, and one-step generators map noise to data.
+[Concepts](../concepts/index.md#fields-and-processes) places every kind of
+model.
 
 ## How does it relate to diffusers, torchdiffeq, or POT?
 
-`diffusers` ships production diffusion pipelines around pretrained
-checkpoints; TorchEBM ships the mathematical components those methods are made
-of, for research on the methods themselves. `torchdiffeq` provides general ODE
+`diffusers` provides production diffusion pipelines around pretrained
+checkpoints; TorchEBM provides the mathematical components those methods are
+made of, for research on the methods themselves. `torchdiffeq` provides general ODE
 solvers; TorchEBM implements its own integrator layer (fixed-step, adaptive,
 implicit, symplectic) shared by MCMC and flow sampling, with no external
-solver dependency. `POT` is a general OT toolbox; TorchEBM likewise implements
+solver dependency. `POT` is a general OT library; TorchEBM likewise implements
 its own coupling layer, the pairing rules its transport-based objectives
 consume, shared across the library with no external OT dependency.
 
 ## Which training objective should I use?
 
-The decision table in [Learning Objectives](../concepts/objectives.md) is the
-full answer. In brief: contrastive divergence when you need a calibrated
-energy and can afford MCMC inside the loss; denoising score matching for
-sampling-free EBM training; equilibrium matching for generative quality with
-few integration steps; energy matching when one time-independent potential
-should serve both transport and Boltzmann sampling; flow-map losses (shortcut
-models, MeanFlow) or the drifting and W-Flow losses when generation must take
-one or a few model calls.
+[Training](../concepts/training.md) compares the
+training regimes and lists every loss in a table generated from the package;
+each loss's docstring gives its paper. In brief: contrastive divergence fits an energy by approximate
+maximum likelihood with MCMC inside the loss; denoising score matching trains
+an energy without sampling; flow matching regresses a time-conditioned
+velocity; equilibrium matching trains a time-invariant field or energy,
+sampled by ODE integration or fixed-point iteration; mixed-field matching
+trains one field for transport up to a threshold and refinement above it;
+energy matching trains one time-invariant energy for both transport and
+Boltzmann sampling; flow-map losses (shortcut models, MeanFlow) and the
+drifting and W-Flow losses train models that generate in one or a few model
+calls.
 
 ## How do samplers and integrators compose?
 
-Every sampler accepts `integrator=` as a registry name or instance:
-`LangevinDynamics` and HMC use it for their dynamics, `FlowSampler` for
-ODE/SDE generation. `get_integrator("rk4")` constructs one directly. The
-[integrator comparison](../examples/10-sampling/02-integrators/01-integrator-comparison.md)
-example measures the accuracy orders.
+Samplers that integrate dynamics accept `integrator=` as a registry name or
+instance: `LangevinDynamics` and HMC use it for their dynamics, `FlowSampler`
+for ODE/SDE generation, and `MixedFieldSampler` for its transport phase.
+`get_integrator("rk4")` constructs one directly. See the
+[sampling examples](../examples/10-sampling/index.md).
 
 ## Why do I see deprecation warnings about model-bound losses and samplers?
 
-TorchEBM moved to the standard PyTorch loop: losses consume model outputs
-and samplers take the model at call time. The old forms keep working and
-warn once per process.
+TorchEBM moved to the standard PyTorch loop: losses take model outputs and
+samplers take the model at call time. The old forms keep working and warn
+once per process until their removal release:
 
-| Deprecated | Use instead |
-| --- | --- |
-| `ContrastiveDivergence(model, sampler)`, `PersistentContrastiveDivergence` | `ContrastiveDivergenceLoss()(model(x), model(x_neg))` with `x_neg = sampler(model, x0, n_steps=k)`; a `ReplayBuffer` holds persistent chains |
-| `FlowMatchingLoss(model=...)`, `EquilibriumMatchingLoss(model=...)`, `EnergyMatchingLoss(model=...)` | the same classes without `model`: `x_t, u_t = path(x0, x1, t)` then `loss_fn(model(x_t, t), u_t)` |
-| `ScoreMatching`, `DenoisingScoreMatching`, `SlicedScoreMatching` | `ScoreMatchingLoss`, `DenoisingScoreMatchingLoss`, `SlicedScoreMatchingLoss` on the output of a `prediction_type="score"` model |
-| `LangevinDynamics(model=...)`, `HamiltonianMonteCarlo(model=...)`, `FlowSampler(model=...)` and `sampler.sample(x=...)` | `sampler(model, x, n_steps=...)` |
-| `FlowSampler(prediction=, negate_velocity=, train_eps=)` | `prediction_type=` on the model or the sampler; trained fields point from noise to data |
-| `EqMEnergy` | the field passed to `GradientDescentSampler` or `NesterovSampler` with `prediction_type="velocity"`; an explicit energy built with `prediction_type="score"` |
-| `model.gradient(x)` | `model(x)` on a model built with `prediction_type="score"`, which returns \(-\nabla_x E\); a closed-form gradient goes in `AnalyticModel._score` |
-| `ContrastiveDivergenceTrainer` | `BaseTrainer(model, optimizer, ContrastiveDivergenceLoss(), sampler=..., buffer=...)` |
-| `ReflowCoupling(flow)` | `x1 = sampler(model, x0, n_steps=...)` in the training loop |
-| `EMA(model, decay=d)` | `torch.optim.swa_utils.AveragedModel(model, multi_avg_fn=get_ema_multi_avg_fn(d))` with `ema.update_parameters(model)`; sample from `ema.module.eval()` |
-| `EquilibriumMatchingLoss(ct_multiplier=...)` and its `ct_multiplier` attribute | `target_multiplier`, the name on every loss and sampler that takes the multiplier |
+<!-- torchebm:table deprecations -->
 
-The deprecated paths are removed in release 0.12.0, and not before
-2027-01-29; `tests/test_deprecations.py` enforces the window. The scripts in
+`tests/test_deprecations.py` enforces the removal window. The scripts in
 `examples/20-training` show each loop in full.
 
 ## How do I define a custom energy?
 
 Subclass `BaseModel` with any differentiable `forward` mapping `(N, d)` to
 `(N,)`; built with `prediction_type="score"` or `("energy", "score")`, the
-call returns the autograd score. See
-[The Energy-Based View](../concepts/energy_view.md) and the
-[custom energies example](../examples/00-foundations/01-energy/02-custom-energy.md).
+call returns the autograd score. See [Models](../concepts/index.md#models)
+and the [foundations examples](../examples/00-foundations/index.md).
 
 ## Do I need a GPU?
 
 No. Every example and test runs on CPU; the library is device-agnostic and
 components accept a `device=` argument. A GPU matters for training neural
-energies and for large chain counts, where vectorized sampling scales
-linearly.
+energies and for large chain counts.
 
 ## Why do my Langevin samples diverge or collapse?
 
 The usual causes are a step size too large for the energy's curvature
 (diverges) or a noise scale of zero (collapses to a mode; that is gradient
-descent). Anneal with a scheduler, as in the
-[scheduler anatomy example](../examples/00-foundations/03-schedulers/01-scheduler-anatomy.md),
-and prefer smooth activations (SiLU, GELU) in neural energies so the force
-field stays well behaved.
+descent). Anneal the step size with a scheduler, as in
+[Call conventions](../concepts/sampling.md#call-conventions).
 
 ## How are the examples kept correct?
 
-Every example folder is executed by CI as a smoke test
+Every example outside the Showcase tier is executed by CI as a smoke test
 (`pytest -m examples tests/examples`) with `TORCHEBM_SMOKE=1` shrinking
 iteration counts. If an API change breaks an example, the build fails.
 
@@ -118,14 +102,14 @@ On the external dashboard at
 generated from `benchmarks/` runs in this repository. The
 [performance guide](../developer_guide/performance.md) describes the workflow.
 
-## Are Schrödinger bridges supported?
+## What is on the roadmap?
 
-Not yet. Bridge matching needs a probability path with a latent term
-\(\gamma(t) z\), which the interpolants do not have yet, and an SDE sampler that
-consumes a learned velocity and score together; iterative proportional
-fitting also needs simulation inside the training loop. The couplings
-(including entropic OT) and the SDE integrators already exist, and the
-[design page](../concepts/design.md#scope-boundaries) lists the gap.
+Schrödinger bridges, and discrete and manifold data spaces. Bridge matching
+needs a probability path with a latent term \(\gamma(t) z\) and an SDE sampler
+that consumes a learned velocity and score together; iterative proportional
+fitting runs simulation inside the training loop. Both build on the couplings
+(including entropic OT) and the SDE integrators in the library.
+[Concepts](../concepts/index.md#design-choices) lists the roadmap.
 
 ## How do I cite TorchEBM?
 
@@ -137,7 +121,7 @@ exports BibTeX and APA.
 
 Start with the [Developer Guide](../developer_guide/index.md): environment setup,
 code guidelines, and the PR workflow. Adding an example is a good first
-contribution; the recipe is in the
+contribution; the steps are in the
 [examples overview](../examples/index.md).
 
 Questions not covered here:

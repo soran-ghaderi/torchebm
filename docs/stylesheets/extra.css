@@ -23,6 +23,36 @@
   --md-typeset-a-color: #1a7848;
 }
 
+/* Example level badges, in the palette of the mkdocstrings symbol badges */
+code.doc-symbol-intro {
+  color: var(--doc-symbol-module-fg-color);
+  background-color: var(--doc-symbol-module-bg-color);
+}
+code.doc-symbol-intro::after {
+  content: "intro";
+}
+code.doc-symbol-intermediate {
+  color: var(--doc-symbol-attribute-fg-color);
+  background-color: var(--doc-symbol-attribute-bg-color);
+}
+code.doc-symbol-intermediate::after {
+  content: "mid";
+}
+code.doc-symbol-advanced {
+  color: var(--doc-symbol-parameter-fg-color);
+  background-color: var(--doc-symbol-parameter-bg-color);
+}
+code.doc-symbol-advanced::after {
+  content: "adv";
+}
+code.doc-symbol-examples {
+  color: var(--doc-symbol-class-fg-color);
+  background-color: var(--doc-symbol-class-bg-color);
+}
+code.doc-symbol-examples::after {
+  content: "ex " attr(data-count);
+}
+
 /* Dark header & tabs in dark mode */
 [data-md-color-scheme="slate"] .md-header,
 [data-md-color-scheme="slate"] .md-tabs {
@@ -421,6 +451,11 @@ figcaption {
   text-shadow: none;
   filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);
 }
+.home-berry {
+  font-size: 0.5em;
+  vertical-align: super;
+  -webkit-text-fill-color: initial;
+}
 .home-tagline {
   font-size: 1.2em;
   max-width: 700px;
@@ -480,6 +515,23 @@ figcaption {
   margin-left: 6px;
   opacity: 0.7;
 }
+.home-star-callout {
+  text-align: center;
+  margin: 32px auto;
+  padding: 24px 32px;
+  max-width: 600px;
+  border-radius: 12px;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  background: var(--md-code-bg-color);
+}
+.home-star-callout p {
+  margin: 0 0 16px;
+  font-size: 1.05em;
+  line-height: 1.5;
+}
+.home-star-callout-btn {
+  font-size: 0.95em;
+}
 .home-footer {
   text-align: center;
   font-size: 0.9em;
@@ -488,9 +540,88 @@ figcaption {
   padding-top: 16px;
   border-top: 1px solid var(--md-default-fg-color--lightest);
 }
+.home-papers {
+  border-top: 1px solid var(--md-default-fg-color--lightest);
+}
+.md-typeset .home-paper {
+  display: grid;
+  grid-template-columns: 3.5em 1fr auto;
+  align-items: baseline;
+  gap: 16px;
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--md-default-fg-color--lightest);
+  color: inherit;
+  transition: background-color 0.2s, box-shadow 0.2s;
+}
+.md-typeset a.home-paper:hover {
+  color: inherit;
+  background-color: var(--md-accent-fg-color--transparent);
+  box-shadow: inset 3px 0 var(--md-accent-fg-color);
+}
+.home-paper-year {
+  font-family: var(--md-code-font-family);
+  font-size: 0.85em;
+  color: var(--md-default-fg-color--light);
+}
+.home-paper-title {
+  font-weight: 600;
+}
+.home-paper-title small {
+  display: block;
+  font-weight: 400;
+  color: var(--md-default-fg-color--light);
+}
+.home-paper-tag {
+  font-size: 0.75em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--md-typeset-a-color);
+  color: var(--md-typeset-a-color);
+}
 @media (max-width: 600px) {
   .home-nabla { width: 160px; height: 160px; }
   .home-title { font-size: 2.4em; }
   .home-tagline { font-size: 1em; padding: 0 16px; }
   .home-demo { min-width: 100%; max-width: 100%; }
+}
+
+/* Layered subpackage diagram (docs/hooks/gen_diagrams.py) */
+.tebm-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 1.2em 0;
+}
+.tebm-stack-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.tebm-stack-box {
+  flex: 1 1 9rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--md-default-fg-color--lighter);
+  border-radius: 0.2rem;
+  background: var(--md-code-bg-color);
+  text-align: center;
+  line-height: 1.35;
+}
+.tebm-stack-imports {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.62rem;
+  color: var(--md-default-fg-color--light);
+}
+.tebm-stack-imports code {
+  font-size: 0.95em;
+  padding: 0;
+  background: none;
+}
+.tebm-stack-base {
+  font-weight: 700;
+  border-color: var(--md-accent-fg-color);
 }

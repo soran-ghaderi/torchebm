@@ -75,11 +75,8 @@ nav:
     - getting_started/index.md
     - Concepts:
       - concepts/index.md
-      - Design and Scope: concepts/design.md
-      - The Energy-Based View: concepts/energy_view.md
-      - Sampling and Integration: concepts/sampling.md
-      - Learning Objectives: concepts/objectives.md
-      - Interpolants and Couplings: concepts/transport.md
+      - Training: concepts/training.md
+      - Sampling: concepts/sampling.md
   - API Reference:
     - api/index.md
   - Examples:
@@ -114,56 +111,55 @@ plugins:
         tutorials/index.md: concepts/index.md
         tutorials/getting_started.md: getting_started/index.md
         tutorials/samplers.md: concepts/sampling.md
-        tutorials/loss_functions.md: concepts/objectives.md
-        tutorials/training.md: concepts/objectives.md
+        tutorials/loss_functions.md: concepts/training.md
+        tutorials/training.md: concepts/training.md
         tutorials/visualization.md: examples/index.md
-        tutorials/custom_neural_networks.md: concepts/energy_view.md
+        tutorials/custom_neural_networks.md: concepts/index.md
         tutorials/parallel_sampling.md: concepts/sampling.md
         examples/datasets/index.md: examples/index.md
         examples/samplers/index.md: examples/index.md
         examples/training/index.md: examples/index.md
         examples/visualization/index.md: examples/index.md
-        examples/models/index.md: concepts/energy_view.md
+        examples/models/index.md: concepts/index.md
         developer_guide/getting_started.md: developer_guide/index.md
         developer_guide/profiling.md: developer_guide/performance.md
         developer_guide/benchmarking.md: developer_guide/performance.md
+        concepts/design.md: concepts/index.md
+        concepts/energy_view.md: concepts/index.md
+        concepts/objectives.md: concepts/training.md
+        concepts/transport.md: concepts/training.md#interpolants-and-couplings
   - llmstxt:
       markdown_description: |
         TorchEBM is a PyTorch library for simulation-free, GPU-first generative
         modeling: scalable, stable training of energy-based models, diffusion, flow
-        matching, and equilibrium and energy matching. Every model defines a
-        dynamical system on data space: a scalar energy whose gradient drives
-        Langevin or Hamiltonian dynamics, or a vector field (a velocity, score, or
-        noise prediction, time-conditioned or autonomous) that an ODE or SDE
-        integrates; the field need not be the gradient of an energy. The methods
+        matching, equilibrium, mixed-field and energy matching, flow maps and
+        one-step generators. The model is a scalar or vector field on data space,
+        optionally time-indexed: a scalar energy whose gradient drives Langevin or
+        Hamiltonian dynamics, or a vector field (a velocity, score, or noise
+        prediction, time-conditioned or time-invariant) that an ODE or SDE integrates.
+        A sampler turns the field into a process that generates samples from the data
+        distribution; one-step generators regress generated samples onto targets
+        computed from a field. The methods
         share the same components: a model, a probability path, a coupling, an
         objective, a sampler, and an integrator. TorchEBM implements them as
         composable, high-throughput PyTorch primitives, so simulation-free
         objectives (flow matching, equilibrium matching, denoising score matching)
         and sampling-based objectives (contrastive divergence with Langevin or HMC
         negatives) share one library. Losses take model outputs, and samplers take
-        the model per call, sampler(model, x, n_steps=...). Schrödinger bridges,
-        flow maps, and discrete or manifold state spaces are on the roadmap.
+        the model per call, sampler(model, x, n_steps=...). Schrödinger bridges
+        and discrete or manifold data spaces are on the roadmap.
 
-        Key components:
-        - Samplers: LangevinDynamics, HamiltonianMonteCarlo, RiemannianManifoldHMC, GradientDescentSampler, NesterovSampler, FlowSampler, FlowMapSampler
-        - Losses: ContrastiveDivergenceLoss, ScoreMatchingLoss, DenoisingScoreMatchingLoss, SlicedScoreMatchingLoss, FlowMatchingLoss, EquilibriumMatchingLoss, EnergyMatchingLoss, ShortcutLoss, MeanFlowLoss
-        - Interpolants: LinearInterpolant, CosineInterpolant, VariancePreservingInterpolant, VarianceExplodingInterpolant
-        - Couplings: IndependentCoupling, GreedyCoupling, SinkhornCoupling, UnbalancedSinkhornCoupling, ExactOTCoupling
-        - Integrators: EulerMaruyama, Heun, RK4, Dopri5, Leapfrog, GeneralisedLeapfrog
-        - Models: BaseModel, AnalyticModel, DiT, TimeConditionedMLP, ClassifierFreeGuidance, InteractionModel
-        - Datasets: TwoMoons, EightGaussians, SwissRoll, and more synthetic benchmarks
+        <!-- torchebm:list components -->
       full_output: llms-full.txt
       sections:
         Getting Started:
           - index.md: Main documentation page for TorchEBM
           - getting_started/index.md: Installation and first workflows
+          - faq/index.md: Scope, related libraries, choosing an objective, deprecations and common sampling problems
         Concepts:
-          - concepts/design.md: The unifying abstraction and method taxonomy
-          - concepts/energy_view.md: Energies, scores, and the model contract
+          - concepts/index.md: Fields and processes, models, the design choices of each method, and the components
+          - concepts/training.md: Training objectives from CD to energy matching, interpolants and couplings
           - concepts/sampling.md: MCMC, flow sampling, and integrators
-          - concepts/objectives.md: Training objectives from CD to energy matching
-          - concepts/transport.md: Interpolants and couplings
         API Reference:
           - api/torchebm/core/index.md: Core base classes
           - api/torchebm/samplers/index.md: Sampling algorithms

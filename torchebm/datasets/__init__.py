@@ -1,3 +1,5 @@
+"""Synthetic 2D datasets."""
+
 __all__ = [
     "GaussianMixtureDataset",
     "EightGaussiansDataset",
