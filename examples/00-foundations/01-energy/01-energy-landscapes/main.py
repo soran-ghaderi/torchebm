@@ -1,9 +1,8 @@
 """Energy functions: an energy E(x) defines a density p(x) proportional to exp(-E(x)).
 
 Each model maps points of shape (N, 2) to energies (N,); the negative gradient
--grad E is the score of the model density (physicists call it the force), and it
-is the direction every gradient-based sampler follows. Lower energy means higher
-probability. Built with prediction_type=("energy", "score"), one call returns
+-grad E is the score of the model density, which Langevin dynamics and
+gradient descent follow. Lower energy means higher probability. Built with prediction_type=("energy", "score"), one call returns
 both; the analytic models have closed-form scores.
 """
 

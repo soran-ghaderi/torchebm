@@ -8,7 +8,7 @@ to data. Training regresses the model on the MeanFlow identity
 
 where du/ds is the JVP of the model along (v, 1) in (x_s, s), computed by
 average_velocity_jvp on the pairs with s < t only. As in the reference
-recipe, 25% of the time pairs have s < t, drawn from a logit-normal, the loss
+code, 25% of the time pairs have s < t, drawn from a logit-normal, the loss
 uses the adaptive weight with p = 1, and Adam uses betas (0.9, 0.95).
 FlowMapSampler then samples in 1, 2 or 4 jumps.
 """

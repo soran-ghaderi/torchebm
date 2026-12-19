@@ -1,9 +1,8 @@
 title: "Integrators vs. the Exact Solution"
-summary: "Race Euler, Heun, RK4 and the generalised leapfrog against ground truth on an ODE and a curved manifold."
+summary: "Animate Euler, Heun and RK4 on the harmonic oscillator against its exact solution, and the leapfrog and generalized leapfrog integrators on a Hamiltonian with a position-dependent mass against a fine-step reference."
 order: 1210
 difficulty: advanced
 tags: [integrators, leapfrog, ode, animation, showcase]
 entrypoint: main.py
-status: salvage
 ci:
   skip: true

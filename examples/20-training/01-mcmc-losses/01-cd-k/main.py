@@ -1,6 +1,6 @@
-"""Contrastive Divergence: train an energy net so data sits in low-energy regions.
+"""Contrastive Divergence: train an energy model so data has low energy.
 
-CD pushes E down on real data and up on short-run MCMC "negatives" from the model:
+CD lowers E on real data and raises it on short-run MCMC "negatives" from the model:
 the sampler draws them from the current model with k Langevin steps started at
 the data batch (CD-10 here), and the loss is mean E(data) - mean E(negatives).
 """

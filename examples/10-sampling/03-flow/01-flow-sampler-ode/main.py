@@ -1,14 +1,14 @@
-"""FlowSampler: integrate a velocity field from noise to data, no training needed.
+"""FlowSampler: integrate a velocity field from noise to data.
 
 For a Gaussian target N(mu, s^2 I) under the linear path x_t = t x1 + (1-t) x0,
 the marginal velocity is closed-form:
 
     u(x, t) = mu + (t s^2 - (1 - t)) / (t^2 s^2 + (1 - t)^2) * (x - t mu)
 
-so the sampler's mechanics can be studied in isolation from learning. More
-steps mean less discretization error; integrator="heun" or the adaptive
-"dopri5" collapse the error at few steps, and trained velocity models (see
-20-training) plug in identically.
+More steps mean less
+discretization error; integrator= selects a higher-order scheme ("heun", the
+adaptive "dopri5"), and trained velocity models (see 20-training) are called
+the same way.
 """
 
 import torch

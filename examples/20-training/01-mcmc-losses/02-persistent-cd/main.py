@@ -1,11 +1,11 @@
 """Persistent CD: negative chains resume from a replay buffer across updates.
 
-Chains that persist across updates explore the model distribution far beyond
-k Langevin steps, at identical per-step cost to CD-k. The buffer is the only
+Chains that persist across updates run for many more than k Langevin steps in
+total, at the same cost per update as CD-k. The buffer is the only
 difference from cd-k: chains start from it and their end points go back in,
-with 5% of each draw restarting from noise (Du and Mordatch, 2019) so the pool
-keeps exploring. A healthy run drives E(neg) - E(data) toward zero: the chains
-reach the model's own typical set, so the negative phase of the gradient is
+with 5% of each draw restarting from noise (Du and Mordatch, 2019). As
+training converges, E(neg) - E(data) approaches zero: the chains reach the
+model's own typical set, so the negative phase of the gradient is
 less biased than with chains restarted at the data. BaseTrainer(model,
 optimizer, loss_fn, sampler=sampler, buffer=buffer) runs the same loop.
 """

@@ -9,7 +9,7 @@ where v_c and v_u are the model's own conditional and unconditional
 velocities u(x_s, s, s), and gives the model the guidance scale w and the
 guidance interval as inputs (Algorithm 2). One model then samples at any
 scale in one step, with one forward pass per step. The JVP runs along the
-model's conditional velocity. As in the reference recipe (Lyy-iiis/imeanflow):
+model's conditional velocity. As in the reference code (Lyy-iiis/imeanflow):
 50% of the time pairs with s < t, w drawn from p(w) ~ 1/w on [1, 8], the
 interval start uniform on [0, 1/2] and its end on [1/2, 1], no guidance
 outside the interval, 10% of the labels dropped, the adaptive weight with

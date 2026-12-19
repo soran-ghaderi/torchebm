@@ -1,21 +1,20 @@
-"""Energy Matching paper suite: 8 Gaussians -> Two Moons with diagnostics.
+"""Energy Matching, the paper's 2D experiments: 8 Gaussians -> two moons.
 
 Reproduces the 2D experiments of arXiv:2504.10612 on the paper's own toy
 datasets: an 8-Gaussian ring is transported onto two moons by one
-time-independent potential V(x), trained with the two-phase EM recipe
-(OT flow warm-up, then contrastive sharpening). Beyond generation quality,
-this covers the paper's toy diagnostics: local intrinsic dimension from the
-Hessian of V (their Sec. 3.3) and diverse sampling with the repulsive
-interaction energy W, which fans 64 chains started from one data point out
-along the manifold (the paper's inverse-design mechanism). Run plot.py
-afterwards for the full figure suite.
+time-invariant potential V(x), trained in the two phases of EM (an OT flow
+matching warm-up, then contrastive divergence). It also runs the paper's toy
+diagnostics: local intrinsic dimension from the Hessian of V (their Sec. 3.3)
+and diverse sampling with the repulsive interaction energy W, which spreads 64
+chains started from one data point along the manifold (the mechanism of the
+paper's inverse design experiment). Run plot.py afterwards for the figures.
 
 Training calls the model for (V(x), -grad V(x)) at once; afterwards it
 switches to its energy view, which the samplers differentiate, the Hessian
-diagnostics read directly and InteractionModel wraps. Generation is one SDE
-sweep t: 0 -> 1 started from the source distribution.
+diagnostics read directly and InteractionModel wraps. Generation integrates
+one SDE over t from 0 to 1, started from the source distribution.
 
-A GPU is recommended (~8 minutes end to end; CPU is much slower).
+A GPU is recommended (about 8 minutes; CPU is much slower).
 """
 
 import math

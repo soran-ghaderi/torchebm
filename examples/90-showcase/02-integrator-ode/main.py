@@ -1,30 +1,26 @@
-r"""Integrators vs. the exact solution: TorchEBM v0.6.0 announcement animations.
+r"""Integrators against an exact or reference solution, as animations.
 
-Two NeurIPS-style time-series scenes that race TorchEBM's numerical integrators
-against a ground-truth solution, rendered on the dark brand theme.
+scene "oscillator"
+    q'' = -q from q(0) = 1, p(0) = 0, with exact solution q = cos t. Forward
+    Euler (EulerMaruyamaIntegrator without diffusion), Heun and RK4; Euler gains
+    energy and its amplitude grows, Heun and RK4 stay close to cos t.
 
-scene "oscillator"  (default ground-truth = analytic cos t)
-    The undamped harmonic oscillator  q'' = -q  (q(0)=1, p(0)=0, exact q=cos t).
-    Forward Euler (1st), Heun (2nd) and RK4 (4th) are driven step-by-step; Euler
-    does not conserve energy and visibly drifts while the higher-order methods
-    stay on the exact curve, the classic order-of-accuracy picture.
+scene "riemannian"
+    H(x, p) = x^2 / 2 + p^2 / (2 M(x)) + log M(x) / 2 with M(x) = 1 + x^2, a
+    non-separable Hamiltonian as in Riemann manifold HMC (Girolami and
+    Calderhead, 2011), against RK4 with a 20 times smaller step.
+    GeneralisedLeapfrogIntegrator takes the force and the velocity of H;
+    LeapfrogIntegrator takes only -U'(x) with unit mass, so it integrates the
+    separable Hamiltonian x^2 / 2 + p^2 / 2 instead.
 
-scene "riemannian"  (ground-truth = an independent fine-step RK4 reference)
-    A *non-separable* Hamiltonian with a position-dependent metric M(x)=1+x^2
-    (the Riemann-manifold-HMC setting, Girolami & Calderhead 2011). The standard
-    LeapfrogIntegrator assumes a separable Hamiltonian, so it ignores the metric
-    and integrates the wrong dynamics; the new GeneralisedLeapfrogIntegrator
-    solves the implicit, geometry-aware updates and tracks the reference. This is
-    why TorchEBM 0.6.0 adds the generalised integrator.
-
-Every plotted curve is the per-step output of the integrator (the
-``integrate`` methods return only the final state, so we drive ``step`` directly).
+Each curve is the per-step output of ``step``, since ``integrate`` returns only
+the final state.
 
 Run both scenes (MP4 and GIF), one scene with a still frame, or one scene
 without the GIF:
-    python examples/90-showcase/02-integrator-ode/main.py
-    python examples/90-showcase/02-integrator-ode/main.py --scene riemannian --still
-    python examples/90-showcase/02-integrator-ode/main.py --scene oscillator --no-gif
+    python main.py
+    python main.py --scene riemannian --still
+    python main.py --scene oscillator --no-gif
 """
 
 from __future__ import annotations
@@ -169,9 +165,9 @@ def rm_reference(x0, p0, h, n) -> np.ndarray:
 def build_riemannian(h: float, periods: float) -> dict:
     """Non-separable Hamiltonian with metric M(x) = 1 + x^2 and U(x) = x^2 / 2.
 
-    Standard Leapfrog sees only drift = -dU/dx and unit mass, so it integrates
-    the wrong dynamics; GeneralisedLeapfrog takes (force, velocity) and is
-    exact for the metric. RM_PERIOD is the measured period of the reference
+    Leapfrog takes only drift = -dU/dx with unit mass, so it integrates
+    x^2 / 2 + p^2 / 2; GeneralisedLeapfrog takes the force and the velocity of
+    H. RM_PERIOD is the measured period of the reference
     orbit from (x0, p0) = (1.6, 0); the reference is an independent fine-step
     RK4 run.
     """
@@ -213,16 +209,15 @@ def _print_table(title, h, n, T, periods, rows, errlabel="max abs err"):
 
 
 def _glow(lw: float, color: str, alpha: float = 0.35):
-    """Soft outer glow so semi-thick lines pop on the dark background."""
+    """A wider, transparent stroke under the line."""
     return [pe.Stroke(linewidth=lw + 3.5, foreground=color, alpha=alpha), pe.Normal()]
 
 
 def load_logo(width_px: int = 1400):
-    """Return the brand wordmark as a trimmed RGBA array (or None).
+    """Return the logo as a trimmed RGBA array, or None.
 
-    Rasterizes the canonical ``logo_with_text.svg`` with cairosvg (cached under
-    ``_targets/``) so the logo is always the real one. Falls back to the cached
-    PNG, then to ``None`` (caller draws a text title instead).
+    Rasterizes ``logo_with_text.svg`` with cairosvg into ``_targets/``; without
+    cairosvg it uses a PNG cached there by an earlier run, if any.
     """
     try:
         import cairosvg
@@ -239,7 +234,7 @@ def load_logo(width_px: int = 1400):
 
 
 def _draw_header(fig, subtitle: str):
-    """The SVG wordmark with the version snug to its right, plus a subtitle."""
+    """The logo, or a text title without it, above the subtitle."""
     lx, lcy, logo_h = 0.088, 0.945, 0.056
     logo = load_logo()
     if logo is not None:
@@ -249,13 +244,9 @@ def _draw_header(fig, subtitle: str):
         logo_ax.imshow(logo, aspect="auto", interpolation="antialiased")
         logo_ax.axis("off")
         logo_ax.patch.set_visible(False)
-        ver_x = lx + logo_w + 0.018
     else:
         fig.text(lx, lcy, "∇ TorchEBM", color=LIME, fontsize=23,
                  fontweight="bold", ha="left", va="center")
-        ver_x = 0.50
-    fig.text(ver_x, lcy, "0.6.0", color=FG, fontsize=22, fontweight="bold",
-             ha="left", va="center", alpha=0.9)
     fig.text(lx, lcy - 0.052, subtitle, color=MUTED, fontsize=12.5,
              ha="left", va="center")
 

@@ -2,7 +2,7 @@
 
 Mixed-field matching (Ghaderi et al., 2026) trains one field f(x, tau) on the
 time input tau = min(t, a): a flow-matching transport field below the
-threshold a, and one time-independent refinement field above it. Equilibrium
+threshold a, and one time-invariant refinement field above it. Equilibrium
 matching (Wang and Du, 2025) regresses the same truncated target with a
 constant time input. As in the paper's two-dimensional example (Sec. 4.5,
 App. D): five points on a regular pentagon of radius 0.5 with probabilities

@@ -11,8 +11,8 @@ output with u_t. Sampling integrates the learned velocity forward from noise
 with FlowSampler (the field points noise -> data).
 
 The model is TimeConditionedMLP, which carries DiT's adaLN-Zero conditioning
-on a vector stream by default; conditioning="concat" is the hand-rolled
-[x, t_emb] baseline seen in most tutorials. Both train here for comparison.
+on a vector stream by default; conditioning="concat" concatenates x with the
+timestep embedding instead. Both train here for comparison.
 """
 
 import os

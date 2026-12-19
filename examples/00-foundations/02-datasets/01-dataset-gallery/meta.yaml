@@ -1,5 +1,5 @@
-title: "Dataset Gallery"
-summary: "The eight synthetic 2D targets: one constructor contract, standard benchmarks from the flow and EBM literature."
+title: "Synthetic 2D Datasets"
+summary: "The eight synthetic 2D datasets of torchebm.datasets, their shared constructor arguments, and how to batch them."
 order: 200
 difficulty: intro
 tags: [dataset, 2d-energy]

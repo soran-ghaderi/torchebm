@@ -1,9 +1,9 @@
 """Optional visualization for equilibrium-matching (needs: pip install matplotlib).
 
-Trains the implicit field and the explicit energy, then draws the coherent
-sampling routes side by side: the probability-flow ODE and gradient ascent on
-the field both generate the data, and a repulsive InteractionModel around the
-energy fans a single seed out along the manifold.
+Trains the implicit field and the explicit energy, then plots the samplers side
+by side: ODE integration and gradient descent on the field both reach the data,
+and a repulsive InteractionModel around the energy spreads chains started from
+one point along the manifold.
 """
 
 from pathlib import Path

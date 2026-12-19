@@ -8,9 +8,9 @@ too large blurs the moons and too small is noisy.
 
 The model returns its energy and its score from one call: the loss consumes
 the score, the diagnostics read the energy, and the Langevin sampler picks the
-score again. The trained energy separates data from off-manifold points and,
-unlike the pure regression it was trained by, is still an EBM the same sampler
-used for CD models draws from.
+score again. The run prints the mean energy on the data and on uniform points
+in a box, then samples the trained energy with the Langevin sampler of the CD
+examples.
 """
 
 import os

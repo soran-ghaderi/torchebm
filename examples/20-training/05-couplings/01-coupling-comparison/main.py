@@ -1,13 +1,14 @@
 """Couplings: how noise is paired with data before interpolation.
 
-The coupling decides which x0 trains against which x1; straighter pairings mean
-straighter probability paths and fewer sampling steps downstream.
+The coupling decides which x0 trains against which x1; pairings with a lower
+transport cost give straighter paths, which need fewer sampling steps
+(Tong et al., 2024).
 
     cost = E ||x1 - x0||^2 under the pairing
 
 A CouplingResult unpacks as the pair (x0, x1); extras such as the per-pair
 weights of unbalanced OT, which relaxes the marginal constraints and reweights
-the pairs, ride on it as attributes and go to the loss's weight= argument. In
+the pairs, are attributes of it and go to the loss's weight= argument. In
 a training loop the coupling runs right before the interpolant:
 
     x0, x1 = coupling(x0, x1)

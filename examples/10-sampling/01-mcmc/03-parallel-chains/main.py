@@ -1,9 +1,8 @@
 """Parallel chains: samplers are vectorized over the batch dimension.
 
-The 10,000 Langevin chains below advance as one tensor program, and on a GPU
-the same call runs millions of chains. Population statistics come from many
-parallel chains at once; contrastive divergence draws its negatives the same
-way. The target is a double well whose first coordinate has two symmetric
+The 10,000 Langevin chains below advance as one batch, so statistics come from
+many chains at once instead of one long chain; contrastive divergence draws
+its negatives the same way. The target is a double well whose first coordinate has two symmetric
 modes, at -b and +b.
 """
 

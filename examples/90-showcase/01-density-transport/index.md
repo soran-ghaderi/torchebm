@@ -1,26 +1,15 @@
-# Density Transport
+# Annealed Langevin on an Image
 
-Treat an ordinary image as an unnormalised probability density and watch a cloud
-of noise particles assemble into it under **annealed Langevin dynamics**, sampled
-with TorchEBM's `LangevinDynamics` through a custom `BaseModel` energy.
+The grayscale image, after a gamma of 2.2, is an unnormalized density
+\(\rho(x)\) on the square \([-1, 1]^2\), and the energy is
+\(E(x) = -\log \rho(x)\). `ImageDensity` reads it by bilinear interpolation
+(`grid_sample`), so autograd gives the score. 11,000 particles start uniform on
+the square, and `LangevinDynamics` samples them in six stages: the image is
+blurred with a Gaussian of radius 36 px, then 16, 7, 3, 1.2 and 0.5 px, while the
+step size and the noise scale decrease.
 
-## What it teaches
+Needs `numpy`, `matplotlib` and `pillow`. The `galaxy`, `neuron` and
+`starry_night` images are downloaded from Wikimedia Commons; `logo` is rendered
+locally.
 
-- An image's pixel intensity defines a Boltzmann density \(p(x) \propto \rho(x)\),
-  so the energy is \(E(x) = -\log \rho(x)\). A differentiable bilinear lookup
-  (`grid_sample`) lets autograd supply the score \(\nabla_x \log \rho(x)\) that
-  the sampler follows.
-- Coarse-to-fine **annealing**, blur the density then sharpen it in stages, gives
-  broad basins of attraction first and crisp detail last. This is the intuition
-  behind annealed Langevin and score-based generative sampling, applied to a
-  real image.
-
-## Requires
-
-In addition to TorchEBM, this showcase needs **Pillow**: `pip install pillow`.
-
-## Expected output
-
-One GIF per `--target`, written to the `assets/` folder next to the script
-(`density_transport_<target>.gif`), showing a cloud of particles transported
-from noise into the target image (`logo`, `galaxy`, `neuron`, `starry_night`).
+Writes `assets/density_transport_<target>.gif` next to the script.

@@ -1,4 +1,4 @@
-title: "Interpolant Anatomy"
+title: "Linear, Cosine and VP Interpolants"
 summary: "The path x_t = alpha(t) x1 + sigma(t) x0 and its conditional velocity, for the linear, cosine, and VP schedules."
 order: 300
 difficulty: intro

@@ -4,8 +4,8 @@
     solution is a rotation; halving the step should shrink the error by 2^order.
 
 The registry constructs integrators by name, and samplers accept the same
-names through integrator="...". Over one full revolution Euler drifts off the
-circle, Heun gains two orders, RK4 four.
+names through integrator="...". Euler is first order, Heun second and RK4
+fourth.
 """
 
 import math

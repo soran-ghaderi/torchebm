@@ -1,4 +1,4 @@
-"""Optional visualization for langevin-101 (needs: pip install matplotlib)."""
+"""Optional visualization for the Langevin dynamics example (needs: pip install matplotlib)."""
 
 from pathlib import Path
 

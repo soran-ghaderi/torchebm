@@ -1,5 +1,5 @@
-title: "Langevin Dynamics 101"
-summary: "Sample a 2D energy with Langevin; trade step size against noise."
+title: "Langevin Dynamics"
+summary: "Sample a correlated 2D Gaussian with Langevin dynamics and recover its mean and covariance from 2000 chains."
 order: 400
 difficulty: intro
 tags: [langevin, sampling, 2d-energy, mcmc]

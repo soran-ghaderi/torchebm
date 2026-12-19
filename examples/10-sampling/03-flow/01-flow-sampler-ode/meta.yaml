@@ -1,5 +1,5 @@
-title: "FlowSampler ODE 101"
-summary: "Integrate a closed-form velocity field from noise to a Gaussian target; study steps vs fidelity without training."
+title: "FlowSampler on a Closed-Form Velocity Field"
+summary: "Integrate a closed-form velocity field from noise to a Gaussian target; measure the error of the sample mean and std against the number of steps."
 order: 700
 difficulty: intermediate
 tags: [flow, sampling, integrator, interpolant]

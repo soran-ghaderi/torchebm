@@ -1,11 +1,10 @@
-"""Hamiltonian Monte Carlo: long, informed proposals with Metropolis acceptance.
+"""Hamiltonian Monte Carlo: leapfrog trajectories with Metropolis acceptance.
 
-HMC simulates Hamiltonian dynamics with a leapfrog integrator for a few steps,
-then accepts or rejects; longer trajectories decorrelate more per proposal but
-cost more gradient evaluations. On a strongly correlated Gaussian (hard for
-plain Langevin), 2 leapfrog steps behave like a timid random walk while 50 buy
-nearly independent proposals at 25x the gradient cost per transition; the
-lag-1 autocorrelation of the chains measures the trade.
+HMC simulates Hamiltonian dynamics with a leapfrog integrator, then accepts or
+rejects the end point; longer trajectories decorrelate the chain more per
+transition but cost more gradient evaluations. On a Gaussian with correlation
+0.95, the run compares 2, 10 and 50 leapfrog steps (50 cost 25 times the
+gradients of 2 per transition) by the lag-1 autocorrelation of the chains.
 """
 
 import os

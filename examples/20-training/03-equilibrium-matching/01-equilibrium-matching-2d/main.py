@@ -7,14 +7,14 @@ models on two moons:
   - implicit: an MLP outputting the field f(x). It declares no
     prediction_type, so FlowSampler integrates it as the velocity, and
     GradientDescentSampler applies the same update x <- x + eta f(x) for more
-    steps, iterating toward the field's attractors. The field is not
-    constrained to be the gradient of an energy.
+    steps, iterating toward the field's attractors. The field can be
+    non-conservative.
   - explicit (EqM-E): an MLP outputting a scalar energy E(x), trained through
     its score -grad E, so its field is a gradient by construction. Sample by
     descending E; wrap it in InteractionModel for diverse (repulsive)
     sampling.
 
-The diverse coda starts 64 chains from one seed: plain gradient descent
+Diverse sampling starts 64 chains from one point: plain gradient descent
 collapses them to one point, the repulsive W spreads them along the low-energy
 manifold. InteractionModel wraps an energy, so the explicit model switches to
 its energy view and the sampler differentiates E(x) - W(x) itself; strength
@@ -114,4 +114,4 @@ interaction_model = InteractionModel(energy_model, sigma_w=4.5, strength=0.5)
 samples_repulsive = GradientDescentSampler(step_size=0.01)(interaction_model, x_seed, n_steps=200)
 samples_plain = GradientDescentSampler(step_size=0.01)(energy_model, x_seed, n_steps=200)
 spread = lambda s: s.std(dim=0).mean().item()
-print(f"diverse coda spread   with W: {spread(samples_repulsive):.3f}   without W: {spread(samples_plain):.3f}")
+print(f"diverse sampling spread   with W: {spread(samples_repulsive):.3f}   without W: {spread(samples_plain):.3f}")

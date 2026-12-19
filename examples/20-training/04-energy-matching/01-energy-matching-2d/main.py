@@ -1,25 +1,27 @@
 """Energy Matching: one scalar potential for OT transport and Boltzmann sampling.
 
-EM (arXiv:2504.10612) trains a time-independent potential V(x) in two phases:
+EM (arXiv:2504.10612) trains a time-invariant potential V(x) in two phases:
 a warm-up where -grad V regresses onto minibatch-OT displacements, then a joint
 phase that adds contrastive divergence with temperature-scheduled Langevin
-negatives, sharpening exp(-V/eps_max) near the data. Generation is one SDE
-sweep: deterministic transport below tau*, a Langevin ramp up to eps_max.
+negatives, which concentrates exp(-V/eps_max) near the data. Generation
+integrates one SDE: deterministic transport below tau*, then Langevin dynamics
+with the temperature rising to eps_max.
 
 The loop is the standard one: couple, interpolate, call the model, loss. The
 model returns (V(x), -grad V(x)) from one call, so the flow term, the energies
-of the contrastive term and the samplers all read the same network. Sinkhorn
-OT pairs each batch in milliseconds at near-exact quality (reg=0.01;
-ExactOTCoupling is exact but ~0.5 s per step). The negatives come half from
-noise, chains sweeping the temperature profile eps(t), and half from data,
-chains held at eps_max; the flow term is gated at tau* (flow_weight_cutoff).
+of the contrastive term and the samplers all read the same network.
+SinkhornCoupling(reg=0.01) pairs each batch; ExactOTCoupling solves the exact
+assignment at a higher cost per step. The negatives come half from
+noise, chains following the temperature schedule eps(t), and half from data,
+chains held at eps_max; the weight of the flow term decays linearly from 1 at
+tau* to 0 at t = 1 (flow_weight_cutoff).
 
 This reproduces the paper's 2D toy experiment (two moons; tau*=0.8,
 eps_max=0.15, 200-step Langevin negatives, dt=0.01, lambda_cd=2.0, lr=1e-4,
 20000 flow + 2000 joint steps, 0.1 smoothing noise on x_t, plain CD without
-trim/clamp). A healthy run populates both moons ~50/50 with samples hugging
-the manifold (median distance ~0.1; the data itself measures ~0.03). A GPU is
-recommended (~7 minutes end to end; CPU is much slower).
+trim/clamp). Expected result: both moons about equally populated, with a
+median distance to the data of about 0.1 (about 0.03 for the data itself). A
+GPU is recommended (about 7 minutes; CPU is much slower).
 """
 
 import math

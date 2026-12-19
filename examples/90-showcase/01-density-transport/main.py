@@ -1,26 +1,20 @@
-r"""
-Density transport animation for TorchEBM.
+r"""Annealed Langevin dynamics on an image density.
 
-An image is treated as an unnormalised target density: pixel intensity defines
-a Boltzmann density p(x) \propto rho(x), so the energy is E(x) = -log rho(x).
-A cloud of particles initialised as Gaussian noise is transported into the
-target by Langevin dynamics, sampled with TorchEBM's own `LangevinDynamics`
-through a `BaseModel` energy. Sampling is annealed coarse-to-fine: the density
-starts heavily blurred (broad basins of attraction) and is sharpened in stages,
-which mirrors annealed Langevin / score-based sampling and yields a clean
-assembly of fine detail.
-
-This is the intuition behind score-based generative sampling, applied to a real
-image. `--target` selects one of the bundled targets: public-domain or freely
-licensed Wikimedia images, fetched through the Special:FilePath redirect.
-Outputs land next to this script (assets/ is gitignored for examples).
+The grayscale image, after a gamma of 2.2, is an unnormalized density rho(x) on
+[-1, 1]^2 and the energy is E(x) = -log rho(x), read by bilinear interpolation
+so autograd gives the score. 11,000 particles start uniform on the square, and
+LangevinDynamics samples them in six stages, with the image blurred by a
+Gaussian of radius 36 px down to 0.5 px and the step size and noise scale
+decreasing. --target selects the image: logo is rendered locally; galaxy,
+neuron and starry_night are downloaded from Wikimedia Commons. The GIF is
+written to assets/ next to this script.
 
 Run:
-    python examples/90-showcase/01-density-transport/main.py --target logo
-    python examples/90-showcase/01-density-transport/main.py --target galaxy
-    python examples/90-showcase/01-density-transport/main.py --target neuron
-    python examples/90-showcase/01-density-transport/main.py --target starry_night
-    python examples/90-showcase/01-density-transport/main.py --target all
+    python main.py --target logo
+    python main.py --target galaxy
+    python main.py --target neuron
+    python main.py --target starry_night
+    python main.py --target all
 """
 
 from __future__ import annotations
@@ -93,9 +87,9 @@ def load_density(target: str) -> np.ndarray:
     """Return a (GRID, GRID) float array in [0, 1]; bright = high density.
 
     Every bundled target reads as bright-on-dark already. Contrast is
-    normalised, a gamma of 2.2 deepens the background and sharpens the
-    subject, a tiny floor keeps the background pulling weakly, and the array
-    is flipped so image row 0 (top) maps to +y (math convention).
+    normalised, a gamma of 2.2 lowers the density of dark pixels relative to
+    bright ones, a floor of 0.0015 keeps the density positive everywhere, and
+    the array is flipped so image row 0 (top) maps to +y (math convention).
     """
     if target == "logo":
         img = _render_wordmark()
@@ -150,13 +144,12 @@ class ImageDensity(BaseModel):
 
 
 def transport(density: np.ndarray, device: str, n_particles: int = 11000):
-    """Return a (frames, n_particles, 2) trajectory of the assembling cloud.
+    """Return a (frames, n_particles, 2) trajectory of the particles.
 
-    Coarse-to-fine stages of (blur in px, step_size, noise_scale, steps, thin):
-    the first, heavily blurred stage gives a global basin so particles anywhere
-    in the box are pulled toward the subject; later stages sharpen onto detail
-    while the noise is annealed toward near-zero for a crisp settle. The cloud
-    starts uniform across the box so it visibly assembles from noise.
+    Stages of (blur in px, step_size, noise_scale, steps, thin), from coarse to
+    fine: at a blur of 36 px the score is nonzero over the whole box, and the
+    later stages use less blur and a smaller noise scale. The
+    particles start uniform on the box.
     """
     torch.manual_seed(0)
     model = ImageDensity(blurred(density, 36.0)).to(device)
@@ -185,8 +178,7 @@ def transport(density: np.ndarray, device: str, n_particles: int = 11000):
 
 
 def render(frames: np.ndarray, density: np.ndarray, out_path: Path, title: str):
-    """Dark theme: glowing particles over the faint target as a guide rail,
-    brightening as the cloud settles."""
+    """Animate the particles over the faint target density and save a GIF."""
     plt.rcParams.update({
         "font.family": "DejaVu Sans",
         "figure.facecolor": "#0b0b0f",
