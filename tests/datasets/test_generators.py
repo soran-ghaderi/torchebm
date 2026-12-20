@@ -193,6 +193,18 @@ class TestAllDatasets:
         data3 = dataset3.get_data()
         assert not torch.allclose(data1, data3)
 
+    @pytest.mark.parametrize("device", ["cpu", "cuda"])
+    def test_dataset_seed_keeps_global_rng(self, dataset_class, required_params, device):
+        """Test that a seeded dataset leaves the global random state unchanged."""
+        if device == "cuda" and not torch.cuda.is_available():
+            pytest.skip("CUDA not available")
+        cpu_state = torch.get_rng_state()
+        cuda_state = torch.cuda.get_rng_state() if device == "cuda" else None
+        dataset_class(**required_params, device=device, seed=42)
+        assert torch.equal(torch.get_rng_state(), cpu_state)
+        if cuda_state is not None:
+            assert torch.equal(torch.cuda.get_rng_state(), cuda_state)
+
 
 def test_gaussian_mixture_parameter_validation():
     """Test parameter validation for GaussianMixtureDataset."""

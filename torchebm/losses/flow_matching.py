@@ -13,8 +13,8 @@ the learned velocity forward with `FlowSampler` (no ``negate_velocity``).
 
 Relation to Equilibrium Matching: ``negate_velocity=True`` regresses onto
 \(-u_t\), which is exactly ``EquilibriumMatchingLoss(ct="constant",
-target_multiplier=1, time_invariant=False)``. The field-sign and clock conventions
-of both losses are tabulated in ``docs/concepts/objectives.md``.
+target_multiplier=1, time_invariant=False)``. The field-sign and time-input
+conventions of both losses are tabulated in ``docs/concepts/training.md``.
 """
 
 from __future__ import annotations

@@ -873,7 +873,7 @@ class TemperatureScheduler(BaseScheduler):
         \(t = t_{start} + (t_{end} - t_{start}) \min(n, N)/N\) where \(N\) is
         `n_steps`, then returns \(\sqrt{\epsilon(t)}\) (default) or \(\epsilon(t)\).
 
-    With `sqrt=True` the returned value is a drop-in `noise_scale` for
+    With `sqrt=True` the returned value can be passed as the `noise_scale` of
     `LangevinDynamics`: the integrator noise is
     `noise_scale * sqrt(2 * step_size)`, so the update noise becomes the
     paper's \(\sqrt{2 \epsilon(t) \Delta t}\, \eta\). Use `sqrt=False` for the
@@ -882,8 +882,8 @@ class TemperatureScheduler(BaseScheduler):
     Args:
         epsilon_max (float): Plateau temperature \(\epsilon_{max}\). Must be >= 0.
         tau_star (float): Transport/diffusion switch time \(\tau^*\) in [0, 1).
-        n_steps (int): Steps to sweep from `t_start` to `t_end`; holds the
-            end value afterwards.
+        n_steps (int): Steps from `t_start` to `t_end`; the end value is
+            kept afterwards.
         t_start (float): Virtual time at step 0.
         t_end (float): Virtual time at step `n_steps`. May exceed 1 for
             equilibration (e.g. inference with total time \(T > 1\)).
@@ -925,7 +925,7 @@ class TemperatureScheduler(BaseScheduler):
         Args:
             epsilon_max (float): Plateau temperature. Must be >= 0.
             tau_star (float): Switch time in [0, 1).
-            n_steps (int): Steps to sweep from `t_start` to `t_end`.
+            n_steps (int): Steps from `t_start` to `t_end`.
             t_start (float): Virtual time at step 0.
             t_end (float): Virtual time at step `n_steps`.
             sqrt (bool): Return sqrt(epsilon) if True, else epsilon.

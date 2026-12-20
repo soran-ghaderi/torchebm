@@ -1,7 +1,6 @@
 r"""Dataset Generators Module."""
 
 import math
-import sys
 import warnings
 
 import torch
@@ -15,6 +14,10 @@ from typing import Optional, Union, Tuple
 class BaseSyntheticDataset(Dataset, ABC):
     """
     Abstract base class for generating 2D synthetic datasets.
+
+    Subclasses draw every random number with ``generator=self.generator``, a
+    local `torch.Generator` seeded with ``seed`` (``None`` without a seed), so
+    a seed never changes the global random state.
 
     Args:
         n_samples (int): The total number of samples to generate.
@@ -40,22 +43,18 @@ class BaseSyntheticDataset(Dataset, ABC):
         self.data: Optional[torch.Tensor] = None  # Data will be stored here
         self._generate()  # Generate data upon initialization
 
-    def _seed_generators(self):
-        """Sets the random seeds for torch if a seed is provided."""
+    def _make_generator(self):
+        """Sets `self.generator`: a `torch.Generator` seeded with `seed`, or `None`."""
+        self.generator = None
         if self.seed is not None:
-            torch.manual_seed(self.seed)
-            # Seed NumPy only if already imported, so subclasses returning NumPy
-            # arrays stay reproducible without torchebm depending on numpy.
-            numpy = sys.modules.get("numpy")
-            if numpy is not None:
-                numpy.random.seed(self.seed)
-            # If using CUDA, also seed the CUDA generator
-            if torch.cuda.is_available() and (
-                isinstance(self.device, torch.device)
-                and self.device.type == "cuda"
-                or self.device == "cuda"
-            ):
-                torch.cuda.manual_seed_all(self.seed)  # Seed all GPUs
+            device = torch.get_default_device() if self.device is None else self.device
+            self.generator = torch.Generator(device=device).manual_seed(self.seed)
+
+    def _randn(self, like: torch.Tensor) -> torch.Tensor:
+        """Standard normal noise with the shape, device and dtype of `like`."""
+        return torch.randn(
+            like.shape, generator=self.generator, device=like.device, dtype=like.dtype
+        )
 
     @abstractmethod
     def _generate_data(self) -> torch.Tensor:
@@ -66,7 +65,7 @@ class BaseSyntheticDataset(Dataset, ABC):
 
     def _generate(self):
         """Internal method to handle seeding and call the generation logic."""
-        self._seed_generators()
+        self._make_generator()
         # Generate data using the subclass implementation
         generated_output = self._generate_data()
 
@@ -193,12 +192,19 @@ class GaussianMixtureDataset(BaseSyntheticDataset):
             if num == 0:
                 continue
             end_idx = current_idx + num
-            noise = torch.randn(num, 2, device=self.device, dtype=self.dtype) * self.std
+            noise = (
+                torch.randn(
+                    num, 2, generator=self.generator, device=self.device, dtype=self.dtype
+                )
+                * self.std
+            )
             data[current_idx:end_idx] = centers[i] + noise
             current_idx = end_idx
 
         # Shuffle the data to mix components
-        data = data[torch.randperm(self.n_samples, device=self.device)]
+        data = data[
+            torch.randperm(self.n_samples, generator=self.generator, device=self.device)
+        ]
         return data
 
 
@@ -261,11 +267,18 @@ class EightGaussiansDataset(BaseSyntheticDataset):
             if num == 0:
                 continue
             end_idx = current_idx + num
-            noise = torch.randn(num, 2, device=self.device, dtype=self.dtype) * self.std
+            noise = (
+                torch.randn(
+                    num, 2, generator=self.generator, device=self.device, dtype=self.dtype
+                )
+                * self.std
+            )
             data[current_idx:end_idx] = centers_dev[i] + noise
             current_idx = end_idx
 
-        data = data[torch.randperm(self.n_samples, device=self.device)]
+        data = data[
+            torch.randperm(self.n_samples, generator=self.generator, device=self.device)
+        ]
         return data
 
 
@@ -310,7 +323,7 @@ class TwoMoonsDataset(BaseSyntheticDataset):
             ),
             dim=1,
         )
-        data += torch.randn_like(data) * self.noise
+        data += self._randn(data) * self.noise
 
         return data
 
@@ -343,10 +356,12 @@ class SwissRollDataset(BaseSyntheticDataset):
 
     def _generate_data(self) -> torch.Tensor:
         # Logic from make_swiss_roll
-        u = torch.rand(self.n_samples, device=self.device, dtype=self.dtype)
+        u = torch.rand(
+            self.n_samples, generator=self.generator, device=self.device, dtype=self.dtype
+        )
         t = self.arclength * math.pi * (1 + 2 * u)
         data = torch.stack((t * torch.cos(t), t * torch.sin(t)), dim=1)
-        data += torch.randn_like(data) * self.noise
+        data += self._randn(data) * self.noise
 
         # Center and scale slightly (optional, can be done outside)
         data = (data - data.mean(dim=0)) / (
@@ -385,12 +400,14 @@ class CircleDataset(BaseSyntheticDataset):
 
     def _generate_data(self) -> torch.Tensor:
         # Logic from make_circle
-        u = torch.rand(self.n_samples, device=self.device, dtype=self.dtype)
+        u = torch.rand(
+            self.n_samples, generator=self.generator, device=self.device, dtype=self.dtype
+        )
         angles = 2 * math.pi * u
         data = torch.stack(
             (self.radius * torch.cos(angles), self.radius * torch.sin(angles)), dim=1
         )
-        data += torch.randn_like(data) * self.noise
+        data += self._randn(data) * self.noise
 
         return data
 
@@ -436,7 +453,15 @@ class CheckerboardDataset(BaseSyntheticDataset):
         n_collected = 0
         while n_collected < target:
             xy = (
-                torch.rand(batch_size, 2, device=self.device, dtype=self.dtype) * 2 - 1
+                torch.rand(
+                    batch_size,
+                    2,
+                    generator=self.generator,
+                    device=self.device,
+                    dtype=self.dtype,
+                )
+                * 2
+                - 1
             ) * self.range_limit
 
             keep = (torch.floor(xy[:, 0]) + torch.floor(xy[:, 1])) % 2 != 0
@@ -446,7 +471,7 @@ class CheckerboardDataset(BaseSyntheticDataset):
             n_collected += valid_points.shape[0]
 
         data = torch.cat(collected_samples, dim=0)
-        data += torch.randn_like(data) * self.noise
+        data += self._randn(data) * self.noise
 
         return data
 
@@ -500,13 +525,23 @@ class PinwheelDataset(BaseSyntheticDataset):
                 continue
 
             t = torch.sqrt(
-                torch.rand(n_class_samples, device=self.device, dtype=self.dtype)
+                torch.rand(
+                    n_class_samples,
+                    generator=self.generator,
+                    device=self.device,
+                    dtype=self.dtype,
+                )
             )
             radii = t * self.radial_scale
             base_angle = class_idx * (2 * math.pi / self.n_classes)
             spiral_angle = self.spiral_scale * t
             angle_noise = (
-                torch.randn(n_class_samples, device=self.device, dtype=self.dtype)
+                torch.randn(
+                    n_class_samples,
+                    generator=self.generator,
+                    device=self.device,
+                    dtype=self.dtype,
+                )
                 * self.angular_scale
             )
             thetas = base_angle + spiral_angle + angle_noise
@@ -518,10 +553,12 @@ class PinwheelDataset(BaseSyntheticDataset):
             )
 
         data = torch.cat(all_points, dim=0)
-        data = data[torch.randperm(data.shape[0], device=self.device)]
+        data = data[
+            torch.randperm(data.shape[0], generator=self.generator, device=self.device)
+        ]
 
         if self.noise > 0:
-            data += torch.randn_like(data) * self.noise
+            data += self._randn(data) * self.noise
 
         return data
 
@@ -628,7 +665,7 @@ class GridDataset(BaseSyntheticDataset):
 
         # Apply noise if specified
         if self.noise > 0:
-            points = points + torch.randn_like(points) * self.noise
+            points = points + self._randn(points) * self.noise
 
         return points
 

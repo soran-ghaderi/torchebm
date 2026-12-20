@@ -186,9 +186,9 @@ class InteractionModel(Schedulable, BaseModel):
         AAV sequence VAE, Langevin with \(\Delta t = 0.01\) for 170 steps
         (\(\tau_s = 1.7\)) under \(\epsilon_{max} = 0.1\) and
         \(\tau^* = 0.9\), strength \(\epsilon(t)\), states clamped to
-        [-1, 1] as in the reference code. The paper sweeps \(\sigma_W\) to
-        trade fitness for diversity without reporting its values, and adds
-        a guidance term left out here.
+        [-1, 1] as in the reference code. The paper varies \(\sigma_W\) to
+        balance fitness and diversity without reporting its values, and adds
+        a guidance term that is not included here.
 
         ```python
         from torchebm.core import TemperatureScheduler

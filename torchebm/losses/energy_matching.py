@@ -2,7 +2,7 @@ r"""Energy Matching (EM) loss.
 
 Implements the Energy Matching objective (Balcerak et al., 2025,
 arXiv:2504.10612), which unifies flow matching and energy-based models
-through a single time-independent scalar potential \(V_\theta(x)\):
+through a single time-invariant scalar potential \(V_\theta(x)\):
 
 - **Flow term** (\(L_{OT}\)): far from the data, \(-\nabla_x V\) is regressed
   onto minibatch optimal-transport displacements,
@@ -16,8 +16,8 @@ through a single time-independent scalar potential \(V_\theta(x)\):
   out near the data.
 
 - **Contrastive term** (\(L_{CD}\)): near the data, the Boltzmann density
-  \(\rho(x) \propto e^{-V_\theta(x)/\epsilon_{max}}\) is sharpened with
-  contrastive divergence,
+  \(\rho(x) \propto e^{-V_\theta(x)/\epsilon_{max}}\) is fitted to the data
+  with contrastive divergence,
 
     \[
     L_{CD} = \lambda_{CD} \left( \mathbb{E}_{x \sim p_{data}}[V_\theta(x)]
@@ -25,8 +25,8 @@ through a single time-independent scalar potential \(V_\theta(x)\):
     \]
 
   where negatives \(\tilde x\) come from Langevin chains under the piecewise
-  temperature \(\epsilon(t)\) (half initialized from noise sweeping
-  \(t: 0 \to 1\), half from data held at \(\epsilon_{max}\)),
+  temperature \(\epsilon(t)\) (half initialized from noise and run over
+  \(t: 0 \to 1\), half initialized from data and run at \(\epsilon_{max}\)),
   \(\widetilde{\mathbb{E}}\) is a one-sided trimmed mean, and the term is
   floored for stability.
 
@@ -101,7 +101,7 @@ class EnergyMatchingLoss(BaseInterpolantLoss):
     ``cd_clamp`` apply. Built with ``model`` (deprecated), it runs the
     training step itself as described below.
 
-    Trains a time-independent scalar potential \(V_\theta(x)\) so that
+    Trains a time-invariant scalar potential \(V_\theta(x)\) so that
     \(-\nabla_x V\) transports noise to data (OT flow matching) and
     \(e^{-V/\epsilon_{max}}\) matches the data distribution near the manifold
     (contrastive divergence). Defaults follow the paper's 2D configuration.
@@ -109,7 +109,7 @@ class EnergyMatchingLoss(BaseInterpolantLoss):
     Args:
         model: Scalar potential \(V(x)\) returning shape (batch_size,).
         sampler: Langevin sampler for negatives. Auto-built with
-            `step_size=langevin_dt` when None. The loss owns the sampler's
+            `step_size=langevin_dt` when None. The loss sets the sampler's
             `noise_scale` schedule during training.
         coupling: Minibatch coupling: a name ('ot'/'exact_ot', 'sinkhorn',
             'independent') or a `BaseCoupling` instance.
@@ -126,8 +126,8 @@ class EnergyMatchingLoss(BaseInterpolantLoss):
         n_langevin_steps: Langevin steps per negative chain.
         langevin_dt: Langevin step size (used for the auto-built sampler).
         noise_fraction: Fraction of negatives initialized from \(N(0, I)\)
-            (these sweep \(t: 0 \to 1\)); the rest start at data samples and
-            stay at \(\epsilon_{max}\).
+            (these run over \(t: 0 \to 1\)); the rest start at data samples
+            and run at \(\epsilon_{max}\).
         cd_trim_fraction: Fraction of highest-energy negatives dropped by the
             one-sided trimmed mean.
         cd_clamp: Stability floor: the contrastive term is clamped to
@@ -166,10 +166,10 @@ class EnergyMatchingLoss(BaseInterpolantLoss):
         model = MLP(prediction_type=("energy", "score"))
         coupling, path = ExactOTCoupling(), LinearInterpolant()
         loss_fn = EnergyMatchingLoss(cd_trim_fraction=0.0, cd_clamp=None)
-        sweep = LangevinDynamics(
+        sampler = LangevinDynamics(
             step_size=0.01, noise_scale=TemperatureScheduler(epsilon_max=0.15)
         )
-        hold = LangevinDynamics(step_size=0.01, noise_scale=0.15**0.5)
+        data_sampler = LangevinDynamics(step_size=0.01, noise_scale=0.15**0.5)
 
         def compute_loss(x1, contrastive):
             x0, x1 = coupling(torch.randn_like(x1), x1)
@@ -180,29 +180,30 @@ class EnergyMatchingLoss(BaseInterpolantLoss):
                 return loss_fn(score, u_t, t)
             half = len(x1) // 2
             x_neg = torch.cat([
-                sweep(model, x0[:half], n_steps=200),
-                hold(model, x1[half:], n_steps=200),
+                sampler(model, x0[:half], n_steps=200),
+                data_sampler(model, x1[half:], n_steps=200),
             ])
             energy_pos, _ = model(x1)
             energy_neg, _ = model(x_neg)
             return loss_fn(score, u_t, t, energy_pos, energy_neg)
 
-        samples = sweep(model, torch.randn(1000, 2), n_steps=200)
+        samples = sampler(model, torch.randn(1000, 2), n_steps=200)
         ```
 
     ``compute_loss(x1, contrastive=False)`` is the warm-up, the flow term
     alone on OT-coupled pairs with smoothing noise \(\sigma = 0.1\);
     ``contrastive=True`` is the joint phase, which adds the energies of the
-    data and of Langevin negatives, half swept from noise through
-    \(\epsilon(t)\) and half started at the data and held at
-    \(\epsilon_{max}\). Generation is the same sweep over \(t \in [0, 1]\)
+    data and of Langevin negatives, half run from noise through
+    \(\epsilon(t)\) and half started at the data and run at
+    \(\epsilon_{max}\). Generation runs the same chain over \(t \in [0, 1]\)
     with \(dt = 0.01\), 200 steps.
 
     Sampling with `t_end > 1.0` equilibrates at \(\epsilon_{max}\) and draws
     from the tempered density \(\propto e^{-V/\epsilon_{max}}\) itself; the
     paper's image models do this (T = 3.25 with a small
-    \(\epsilon_{max} = 0.01\)). At toy scale prefer the single sweep to 1.0,
-    since finitely-trained potentials confine more weakly than the data.
+    \(\epsilon_{max} = 0.01\)). On 2D data, run up to \(t = 1.0\) only: the
+    tempered density of a finitely trained potential is wider than the data
+    distribution.
 
     For diverse conditional generation, wrap the trained potential in
     `torchebm.models.InteractionModel` at sampling time (the paper's
@@ -427,9 +428,9 @@ class EnergyMatchingLoss(BaseInterpolantLoss):
     ) -> torch.Tensor:
         r"""Generate negatives via temperature-scheduled Langevin chains.
 
-        Source-initialized chains sweep the full transport-to-Boltzmann
-        profile \(\epsilon(t), t: 0 \to 1\); data-initialized chains are held
-        at \(\epsilon_{max}\). Chains run under `torch.no_grad` (stop-grad).
+        Source-initialized chains run over the full temperature schedule
+        \(\epsilon(t), t: 0 \to 1\); data-initialized chains run at
+        \(\epsilon_{max}\). Chains run under `torch.no_grad` (stop-grad).
 
         Args:
             x1: Data batch of shape (batch_size, ...).
@@ -583,7 +584,6 @@ class EnergyMatchingLoss(BaseInterpolantLoss):
 
         terms: Dict[str, torch.Tensor] = {"flow_loss": flow_loss}
 
-        # Contrastive term: sharpen the Boltzmann density near the data.
         lambda_cd = self.lambda_cd
         if lambda_cd > 0:
             # _sample_negatives overwrites this with conditioning aligned to the

@@ -50,8 +50,7 @@ class GradientDescentSampler(BaseSampler):
     call contract.
 
     With ``prediction_type="velocity"`` the update follows a time-invariant
-    velocity field \(f\) that need not be the gradient of an energy, such as
-    an implicit equilibrium-matching model: \(x_{k+1} = x_k + \eta f(x_k)\), a
+    velocity field \(f\), such as an implicit equilibrium-matching model: \(x_{k+1} = x_k + \eta f(x_k)\), a
     fixed-point iteration toward the stable zeros of \(f\), and the explicit
     Euler step of \(\dot x = f(x)\).
 
@@ -321,14 +320,14 @@ class NesterovSampler(BaseSampler):
         self.reset_schedulers(model)
         v = torch.zeros_like(x)
         mu = self.momentum
-        carry = 0.0 if self.lookahead_only else mu
+        momentum = 0.0 if self.lookahead_only else mu
         trajectory = None
         if return_trajectory:
             trajectory = x.new_empty((x.shape[0], n_steps, *x.shape[1:]))
         for i in range(n_steps):
             eta = self.get_scheduled_value("step_size")
             lookahead_score = score(torch.add(x, v, alpha=mu))
-            v.mul_(carry).add_(lookahead_score, alpha=eta)
+            v.mul_(momentum).add_(lookahead_score, alpha=eta)
             x = x + v
             self.step_schedulers(model)
             if trajectory is not None:
@@ -400,14 +399,14 @@ class NesterovSampler(BaseSampler):
             }
 
         mu = self.momentum
-        carry = 0.0 if self.lookahead_only else mu
+        momentum = 0.0 if self.lookahead_only else mu
         keep_idx = 0
         with self.autocast_context():
             for i in range(n_steps):
                 eta = self.get_scheduled_value("step_size")
                 lookahead = torch.add(x, v, alpha=mu)
                 grad = self._model_gradient(lookahead, model_kwargs)
-                v.mul_(carry).sub_(grad, alpha=eta)
+                v.mul_(momentum).sub_(grad, alpha=eta)
                 x = x + v
 
                 if (i + 1) % thin == 0:

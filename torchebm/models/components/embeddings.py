@@ -82,9 +82,6 @@ class LabelEmbedder(nn.Module):
     unconditionally with `null_token=True` (for setups that substitute the
     null id outside this module, e.g. loss-level CFG dropout or a guidance
     wrapper).
-
-    Note: this module does *not* assume any specific loss/sampler; it only
-    produces vectors.
     """
 
     def __init__(

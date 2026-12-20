@@ -1,4 +1,4 @@
-"""Reusable neural network building blocks for TorchEBM models.
+"""Reusable neural network components for TorchEBM models.
 
 These are intentionally *model-agnostic* components that can be composed into
 backbones compatible with different losses and samplers.

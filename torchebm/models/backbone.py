@@ -37,7 +37,7 @@ class _GuidanceScaleEmbedder(MLPTimestepEmbedder):
 class _ConditionalBackbone(nn.Module):
     r"""Base for backbones conditioned on summed t/y/cond embeddings.
 
-    Owns the pluggable timestep and label embedders, their validation, the
+    Holds the configurable timestep and label embedders, their validation, the
     conditioning-vector assembly, and the reference initialization of the
     default embedders, so every backbone exposes the same
     ``forward(x, t=None, y=None, *, cond=None)`` contract with identical

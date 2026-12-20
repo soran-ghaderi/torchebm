@@ -16,7 +16,7 @@ class MixedFieldMatchingLoss(BaseLoss):
     r"""Mixed-field matching loss (Ghaderi et al., 2026).
 
     One field \(f_\theta(x, \tau)\) is a time-conditioned transport field for
-    \(t \le a\) and a single time-independent refinement field for \(t > a\):
+    \(t \le a\) and a single time-invariant refinement field for \(t > a\):
     the model receives the time input \(\tau_a(t) = \min(t, a)\), the true
     time up to \(a\) and then held at \(a\) (a model built with
     ``max_time=a``), and the target uses the true \(t\),

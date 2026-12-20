@@ -131,8 +131,8 @@ def unsharded(module: nn.Module, recurse: bool = True) -> Iterator[nn.Module]:
 
     A k-step MCMC chain calls the energy model k times; with the default
     reshard-after-forward, every step re-runs the parameter all-gather. This
-    holds the parameters gathered across the whole block, trading memory for
-    k-1 fewer all-gathers, and restores reshard-after-forward on exit.
+    keeps the parameters gathered for the whole block, which uses more memory
+    and saves k-1 all-gathers, and restores reshard-after-forward on exit.
 
     Duck-typed on `set_reshard_after_forward`, so it is a no-op for plain
     modules, `DistributedDataParallel`, and single-process runs; no FSDP import

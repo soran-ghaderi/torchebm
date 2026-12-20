@@ -49,7 +49,7 @@ class TimeConditionedMLP(_ConditionalBackbone):
         conditioning: ``"adaln_zero"`` or ``"concat"``.
         mlp_ratio: Expansion ratio inside each residual block. ``None``
             (default) means 4.0; setting it with ``"concat"`` raises, the
-            knob does not apply there.
+            argument does not apply there.
         activation: Callable producing an activation module (e.g.
             ``nn.SiLU``). ``None`` (default) selects the mode default:
             tanh-approximated GELU for ``"adaln_zero"`` (DiT parity), SiLU
