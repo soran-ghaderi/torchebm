@@ -50,9 +50,9 @@ class GradientDescentSampler(BaseSampler):
     call contract.
 
     With ``prediction_type="velocity"`` the update follows a time-invariant
-    velocity field \(f\), such as an implicit equilibrium-matching model: \(x_{k+1} = x_k + \eta f(x_k)\), a
-    fixed-point iteration toward the stable zeros of \(f\), and the explicit
-    Euler step of \(\dot x = f(x)\).
+    velocity field \(f\), such as an implicit equilibrium-matching model:
+    \(x_{k+1} = x_k + \eta f(x_k)\), a fixed-point iteration toward the stable
+    zeros of \(f\), and the explicit Euler step of \(\dot x = f(x)\).
 
     Args:
         model: Deprecated. Energy-based model sampled by `sample()`; construct
