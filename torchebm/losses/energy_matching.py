@@ -161,38 +161,34 @@ class EnergyMatchingLoss(BaseInterpolantLoss):
         from torchebm.couplings import ExactOTCoupling
         from torchebm.interpolants import LinearInterpolant
         from torchebm.losses import EnergyMatchingLoss
-        from torchebm.models import MLP, energy_gradient
+        from torchebm.models import MLP
         from torchebm.samplers import LangevinDynamics
+        from torchebm.utils import energy_matching_inputs
 
         model = MLP(in_dim=2, conditioning=None, prediction_type="energy")
         coupling, path = ExactOTCoupling(), LinearInterpolant()
         loss_fn = EnergyMatchingLoss(cd_trim_fraction=0.0, cd_clamp=None)
+        optimizer = torch.optim.Adam(model.parameters(), lr=1e-4)
         sampler = LangevinDynamics(
             step_size=0.01, noise_scale=TemperatureScheduler(epsilon_max=0.15)
         )
         data_sampler = LangevinDynamics(step_size=0.01, noise_scale=0.15**0.5)
 
-        def compute_loss(x1, contrastive):
-            x0, x1 = coupling(torch.randn_like(x1), x1)
-            t = torch.rand(len(x1))
-            x_t, u_t = path(x0, x1, t)
-            noisy = (x_t + 0.1 * torch.randn_like(x_t)).requires_grad_()
-            score = -energy_gradient(model(noisy), noisy, create_graph=True)
-            if not contrastive:
-                return loss_fn(score, u_t, t)
-            half = len(x1) // 2
-            x_neg = torch.cat([
-                sampler(model, x0[:half], n_steps=200),
-                data_sampler(model, x1[half:], n_steps=200),
-            ])
-            return loss_fn(score, u_t, t, model(x1), model(x_neg))
-
-        samples = sampler(model, torch.randn(1000, 2), n_steps=200)
+        for step, x1 in enumerate(batches):
+            pairs = coupling(torch.randn_like(x1), x1)
+            inputs = energy_matching_inputs(
+                model, *pairs, interpolant=path,
+                samplers=(sampler, data_sampler) if step >= 20000 else None,
+            )
+            loss = loss_fn(*inputs, weight=pairs.weights)
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
         ```
 
-    ``compute_loss(x1, contrastive=False)`` is the warm-up, the flow term
-    alone on OT-coupled pairs with smoothing noise \(\sigma = 0.1\);
-    ``contrastive=True`` is the joint phase, which adds the energies of the
+    The first 20000 steps use the flow term
+    alone on OT-coupled pairs with smoothing noise \(\sigma = 0.1\).
+    The joint phase adds the energies of the
     data and of Langevin negatives, half run from noise through
     \(\epsilon(t)\) and half started at the data and run at
     \(\epsilon_{max}\). Generation runs the same chain over \(t \in [0, 1]\)

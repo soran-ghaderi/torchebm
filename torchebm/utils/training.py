@@ -2,7 +2,7 @@ r"""General training utilities for TorchEBM."""
 
 import math
 from collections import OrderedDict
-from typing import Optional, Dict, Any, Tuple
+from typing import TYPE_CHECKING, Optional, Dict, Any, Tuple
 from pathlib import Path
 
 import torch
@@ -10,6 +10,67 @@ import torch.autograd.forward_ad as fwAD
 import torch.nn as nn
 import torch.nn.functional as F
 from torch.overrides import TorchFunctionMode
+
+if TYPE_CHECKING:
+    from torchebm.core import BaseInterpolant, BaseSampler
+
+
+def energy_matching_inputs(
+    model: nn.Module,
+    x0: torch.Tensor,
+    x1: torch.Tensor,
+    *,
+    interpolant: "BaseInterpolant",
+    samplers: Optional[Tuple["BaseSampler", "BaseSampler"]] = None,
+    n_steps: int = 200,
+    sigma: float = 0.1,
+    t: Optional[torch.Tensor] = None,
+    generator: Optional[torch.Generator] = None,
+) -> Tuple[torch.Tensor, ...]:
+    r"""Prepare the inputs of `EnergyMatchingLoss` from a coupled batch.
+
+    Args:
+        model: Scalar potential mapping each sample to one energy.
+        x0: Paired source samples of shape `(batch_size, ...)`.
+        x1: Paired data samples of the same shape.
+        interpolant: Path providing the intermediate points and velocities.
+        samplers: Omit for flow warm-up. For joint training pass the two
+            Langevin samplers in order, one with scheduled temperature for
+            the source half and one with constant temperature for the data half.
+        n_steps: Number of steps in each negative chain.
+        sigma: Standard deviation of the smoothing noise.
+        t: Interpolation times of shape `(batch_size,)`. Defaults to uniform draws.
+        generator: Random generator for times, smoothing noise and both chains.
+
+    Returns:
+        `(score, velocity, t)` for warm-up, with positive and negative energies
+        appended for joint training. Pass the tuple to `loss_fn(*inputs)`.
+    """
+    if t is None:
+        t = torch.rand(len(x1), device=x1.device, dtype=x1.dtype, generator=generator)
+    x_t, velocity = interpolant.interpolate(x0, x1, t)
+    if sigma:
+        x_t = x_t + sigma * torch.randn_like(x_t, generator=generator)
+    x_t = x_t.detach().requires_grad_()
+    energy = model(x_t)
+    if energy.shape != (len(x1),):
+        raise ValueError(
+            "Energy Matching requires one scalar energy per sample, shape (B,)"
+        )
+    score = -torch.autograd.grad(energy.sum(), x_t, create_graph=True)[0]
+    if samplers is None:
+        return score, velocity, t
+
+    sweep, hold = samplers
+    half = len(x1) // 2
+    with torch.no_grad():
+        if half:
+            source = sweep(model, x0[:half], n_steps=n_steps, generator=generator)
+            data = hold(model, x1[half:], n_steps=n_steps, generator=generator)
+            negatives = torch.cat((source, data))
+        else:
+            negatives = hold(model, x1, n_steps=n_steps, generator=generator)
+    return score, velocity, t, model(x1), model(negatives)
 
 
 def compute_density_for_timestep_sampling(
@@ -459,6 +520,7 @@ def load_checkpoint(
 
 
 __all__ = [
+    "energy_matching_inputs",
     "compute_density_for_timestep_sampling",
     "update_ema",
     "requires_grad",
