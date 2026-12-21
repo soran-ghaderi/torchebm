@@ -161,9 +161,10 @@ class EnergyMatchingLoss(BaseInterpolantLoss):
         from torchebm.couplings import ExactOTCoupling
         from torchebm.interpolants import LinearInterpolant
         from torchebm.losses import EnergyMatchingLoss
+        from torchebm.models import MLP, energy_gradient
         from torchebm.samplers import LangevinDynamics
 
-        model = MLP(prediction_type=("energy", "score"))
+        model = MLP(in_dim=2, conditioning=None, prediction_type="energy")
         coupling, path = ExactOTCoupling(), LinearInterpolant()
         loss_fn = EnergyMatchingLoss(cd_trim_fraction=0.0, cd_clamp=None)
         sampler = LangevinDynamics(
@@ -175,7 +176,8 @@ class EnergyMatchingLoss(BaseInterpolantLoss):
             x0, x1 = coupling(torch.randn_like(x1), x1)
             t = torch.rand(len(x1))
             x_t, u_t = path(x0, x1, t)
-            _, score = model(x_t + 0.1 * torch.randn_like(x_t))
+            noisy = (x_t + 0.1 * torch.randn_like(x_t)).requires_grad_()
+            score = -energy_gradient(model(noisy), noisy, create_graph=True)
             if not contrastive:
                 return loss_fn(score, u_t, t)
             half = len(x1) // 2
@@ -183,9 +185,7 @@ class EnergyMatchingLoss(BaseInterpolantLoss):
                 sampler(model, x0[:half], n_steps=200),
                 data_sampler(model, x1[half:], n_steps=200),
             ])
-            energy_pos, _ = model(x1)
-            energy_neg, _ = model(x_neg)
-            return loss_fn(score, u_t, t, energy_pos, energy_neg)
+            return loss_fn(score, u_t, t, model(x1), model(x_neg))
 
         samples = sampler(model, torch.randn(1000, 2), n_steps=200)
         ```
@@ -206,7 +206,7 @@ class EnergyMatchingLoss(BaseInterpolantLoss):
     distribution.
 
     For diverse conditional generation, wrap the trained potential in
-    `torchebm.models.InteractionModel` at sampling time (the paper's
+    `torchebm.models.RepulsiveInteraction` at sampling time (the paper's
     pairwise repulsion \(W\)).
     """
 

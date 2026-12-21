@@ -3,7 +3,7 @@ import torch
 import torch.nn as nn
 from torch.testing import assert_close
 
-from torchebm.models import TimeConditionedMLP
+from torchebm.models import MLP
 from torchebm.samplers import FlowMapSampler, FlowSampler
 
 MEAN = torch.tensor([2.0, -1.0], dtype=torch.float64)
@@ -87,7 +87,7 @@ def test_stochastic_multistep_samples_the_data_distribution():
 
 @pytest.mark.parametrize("prediction_type", ["flow_map", "average_velocity"])
 def test_two_time_mlp(prediction_type):
-    model = TimeConditionedMLP(
+    model = MLP(
         in_dim=2, hidden_dim=32, depth=2, num_classes=3, prediction_type=prediction_type
     )
     sampler = FlowMapSampler(prediction_type=prediction_type)
@@ -99,7 +99,7 @@ def test_two_time_mlp(prediction_type):
 
 
 def test_compile():
-    model = TimeConditionedMLP(in_dim=2, hidden_dim=32, depth=2, prediction_type="flow_map")
+    model = MLP(in_dim=2, hidden_dim=32, depth=2, prediction_type="flow_map")
     sampler = FlowMapSampler()
     x = torch.randn(8, 2)
     compiled = torch.compile(sampler, fullgraph=True)

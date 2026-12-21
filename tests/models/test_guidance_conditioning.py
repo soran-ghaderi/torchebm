@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from torchebm.models import DiT, TimeConditionedMLP
+from torchebm.models import MLP, DiT
 from torchebm.models.components import MLPTimestepEmbedder
 from torchebm.samplers import FlowMapSampler
 from torchebm.utils import average_velocity_jvp, sample_guidance
@@ -91,7 +91,7 @@ def test_invalid_constructor_arguments(kwargs, match):
 
 def test_unconditional_mlp_rejects_guidance_conditioning():
     with pytest.raises(ValueError, match="requires cond_dim > 0"):
-        TimeConditionedMLP(in_dim=2, conditioning="concat", cond_dim=0, guidance_conditioning="scale")
+        MLP(in_dim=2, conditioning="concat", cond_dim=0, guidance_conditioning="scale")
 
 
 def test_forward_validates_guidance_inputs():

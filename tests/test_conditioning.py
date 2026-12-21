@@ -21,7 +21,7 @@ from torchebm.losses import (
     EnergyMatchingLoss,
     EquilibriumMatchingLoss,
 )
-from torchebm.models import InteractionModel
+from torchebm.models import RepulsiveInteraction
 from torchebm.samplers import (
     FlowSampler,
     GradientDescentSampler,
@@ -149,7 +149,7 @@ def test_flow_sampler_threads_conditioning():
 
 def test_interaction_model_threads_conditioning():
     inner = RecordingEnergy()
-    repulsive = InteractionModel(inner, sigma_w=4.0, strength=0.1)
+    repulsive = RepulsiveInteraction(inner, sigma_w=4.0, strength=0.1)
     LangevinDynamics(repulsive, step_size=0.01).sample(
         x=torch.randn(6, 2), n_steps=3, model_kwargs={"y": _labels(6)}
     )

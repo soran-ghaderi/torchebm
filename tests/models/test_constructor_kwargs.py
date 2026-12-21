@@ -22,11 +22,11 @@ from torchebm.core import (
     StyblinskiTangModel,
 )
 from torchebm.models import (
+    MLP,
     ClassifierFreeGuidance,
     DiT,
     EqMEnergy,
-    InteractionModel,
-    TimeConditionedMLP,
+    RepulsiveInteraction,
 )
 
 
@@ -56,9 +56,11 @@ CASCADING = [
         id="StyblinskiTangModel",
     ),
     pytest.param(
-        InteractionModel,
-        lambda **kw: InteractionModel(_Potential(), sigma_w=4.0, strength=0.1, **kw),
-        id="InteractionModel",
+        RepulsiveInteraction,
+        lambda **kw: RepulsiveInteraction(
+            _Potential(), sigma_w=4.0, strength=0.1, **kw
+        ),
+        id="RepulsiveInteraction",
     ),
 ]
 
@@ -83,8 +85,8 @@ FIXED_SIGNATURE = [
         id="DiT",
     ),
     pytest.param(
-        lambda **kw: TimeConditionedMLP(in_dim=2, hidden_dim=8, depth=1, **kw),
-        id="TimeConditionedMLP",
+        lambda **kw: MLP(in_dim=2, hidden_dim=8, depth=1, **kw),
+        id="MLP",
     ),
 ]
 

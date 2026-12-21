@@ -2,13 +2,40 @@ import pytest
 import torch
 import torch.nn as nn
 
-from torchebm.models import LabelEmbedder, TimeConditionedMLP
+from torchebm._deprecation import TorchEBMDeprecationWarning
+from torchebm.models import MLP, LabelEmbedder, energy_gradient
 
 
 def _tiny(**overrides):
     cfg = dict(in_dim=2, hidden_dim=16, depth=2)
     cfg.update(overrides)
-    return TimeConditionedMLP(**cfg)
+    return MLP(**cfg)
+
+
+def test_deprecated_name_is_an_alias_at_both_import_paths():
+    with pytest.warns(
+        TorchEBMDeprecationWarning, match="TimeConditionedMLP.*MLP"
+    ) as caught:
+        from torchebm.models import TimeConditionedMLP
+        from torchebm.models.mlp import TimeConditionedMLP as legacy
+
+    assert len(caught) == 1
+    assert legacy is TimeConditionedMLP is MLP
+
+
+def test_plain_mlp_accepts_existing_unconditional_weights():
+    original = _tiny(conditioning="concat", cond_dim=0, out_dim=3)
+    model = _tiny(conditioning=None, out_dim=3)
+    model.load_state_dict(original.state_dict())
+    x = torch.randn(4, 2)
+    assert model.t_embedder is None
+    assert model(x).shape == (4, 3)
+    torch.testing.assert_close(model(x), original(x))
+
+
+def test_plain_mlp_rejects_conditioning_width():
+    with pytest.raises(ValueError, match="cond_dim"):
+        _tiny(conditioning=None, cond_dim=8)
 
 
 def test_adaln_shape_with_timestep():
@@ -21,6 +48,46 @@ def test_out_dim_override():
     model = _tiny(out_dim=5)
     y = model(torch.randn(4, 2), torch.rand(4))
     assert y.shape == (4, 5)
+
+
+@pytest.mark.parametrize("conditioning", [None, "concat", "adaln_zero"])
+@pytest.mark.parametrize("batch", [1, 4])
+def test_scalar_energy_preserves_batch_dimension(conditioning, batch):
+    model = _tiny(conditioning=conditioning, prediction_type="energy")
+    x = torch.randn(batch, 2)
+    t = torch.rand(batch) if conditioning else None
+    assert model.out_dim == 1
+    assert model(x, t).shape == (batch,)
+    assert _tiny(conditioning=conditioning, out_dim=1)(x, t).shape == (batch, 1)
+
+
+def test_energy_rejects_vector_output():
+    with pytest.raises(ValueError, match="out_dim=1"):
+        _tiny(prediction_type="energy", out_dim=2)
+
+
+def test_energy_supports_training_through_the_score():
+    model = _tiny(conditioning=None, prediction_type="energy", out_dim=1)
+    x = torch.randn(8, 2, requires_grad=True)
+    score = -energy_gradient(model(x), x, create_graph=True)
+    score.square().mean().backward()
+    for parameter in model.parameters():
+        assert torch.isfinite(parameter.grad).all()
+        assert parameter.grad.abs().sum() > 0
+
+
+def test_langevin_uses_negative_energy_gradient():
+    from torchebm.samplers import LangevinDynamics
+
+    model = _tiny(conditioning=None, prediction_type="energy")
+    x = torch.randn(8, 2, requires_grad=True)
+    score = -torch.autograd.grad(model(x).sum(), x)[0]
+    sampler = LangevinDynamics(step_size=0.1, noise_scale=0.2)
+    torch.manual_seed(0)
+    noise = torch.randn_like(x)
+    torch.manual_seed(0)
+    samples = sampler(model, x.detach(), n_steps=1)
+    torch.testing.assert_close(samples, x + 0.1 * score + 0.2 * (0.2**0.5) * noise)
 
 
 def test_concat_shape_with_timestep():
@@ -109,8 +176,9 @@ def test_time_invariant_pins_model_clock_to_zero(conditioning):
         assert torch.equal(model(x), expected)
 
 
-def test_unconditional_ignores_t():
-    model = _tiny(conditioning="concat", cond_dim=0)
+@pytest.mark.parametrize("conditioning", [None, "concat"])
+def test_unconditional_ignores_t(conditioning):
+    model = _tiny(conditioning=conditioning, cond_dim=0)
     assert model.t_embedder is None
     x = torch.randn(4, 2)
     with torch.no_grad():
@@ -167,7 +235,7 @@ def test_custom_embedder_init_untouched():
     assert torch.all(t_emb.weight == 7.0)
 
 
-@pytest.mark.parametrize("conditioning", ["adaln_zero", "concat"])
+@pytest.mark.parametrize("conditioning", ["adaln_zero", "concat", None])
 def test_gradient_flows(conditioning):
     model = _tiny(conditioning=conditioning)
     target = torch.randn(4, 2)

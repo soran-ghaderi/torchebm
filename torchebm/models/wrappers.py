@@ -5,9 +5,24 @@ from typing import Callable, Literal, Optional, Tuple, Union
 import torch
 import torch.nn as nn
 
-from torchebm._deprecation import deprecated
+from torchebm._deprecation import declare_deprecation, deprecated
 from torchebm.core import BaseModel, BaseScheduler, Schedulable
 from torchebm.core.base_module import substitute_condition
+
+_INTERACTION_MODEL = declare_deprecation(
+    name="InteractionModel",
+    since="0.9.6",
+    deprecated_on="2026-12-21",
+    replacement="torchebm.models.RepulsiveInteraction",
+    removal="InteractionModel alias in torchebm.models and torchebm.models.wrappers",
+)
+
+
+def __getattr__(name: str) -> type[RepulsiveInteraction]:
+    if name == "InteractionModel":
+        _INTERACTION_MODEL.warn()
+        return RepulsiveInteraction
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 class ClassifierFreeGuidance(BaseModel):
@@ -132,7 +147,7 @@ class ClassifierFreeGuidance(BaseModel):
         return uncond + w * (cond - uncond)
 
 
-class InteractionModel(Schedulable, BaseModel):
+class RepulsiveInteraction(Schedulable, BaseModel):
     r"""Potential with pairwise repulsive interaction for diverse sampling.
 
     Wraps a scalar potential \(V(x)\) with the Energy Matching interaction
@@ -192,7 +207,7 @@ class InteractionModel(Schedulable, BaseModel):
 
         ```python
         from torchebm.core import TemperatureScheduler
-        from torchebm.models import InteractionModel
+        from torchebm.models import RepulsiveInteraction
         from torchebm.samplers import LangevinDynamics
 
         noise_scale = TemperatureScheduler(
@@ -201,7 +216,9 @@ class InteractionModel(Schedulable, BaseModel):
         strength = TemperatureScheduler(
             epsilon_max=0.1, tau_star=0.9, n_steps=170, t_end=1.7, sqrt=False
         )
-        interaction_model = InteractionModel(model, sigma_w=sigma_w, strength=strength)
+        interaction_model = RepulsiveInteraction(
+            model, sigma_w=sigma_w, strength=strength
+        )
         sampler = LangevinDynamics(step_size=0.01, noise_scale=noise_scale, clamp=(-1.0, 1.0))
         samples = sampler(interaction_model, torch.randn(128, 16), n_steps=170)
         ```
@@ -222,7 +239,7 @@ class InteractionModel(Schedulable, BaseModel):
         if getattr(model, "prediction_type", "energy") != "energy":
             raise ValueError(
                 "model must output energies (prediction_type='energy'); set "
-                "prediction_type on the InteractionModel instead"
+                "prediction_type on RepulsiveInteraction instead"
             )
         self.model = model
         self.sigma_w = float(sigma_w)
@@ -291,7 +308,7 @@ class EqMEnergy(BaseModel):
     Equilibrium Matching trains a vector field \(f(x, t)\)
     (`EquilibriumMatchingLoss`), but the gradient-based samplers
     (`GradientDescentSampler`, `NesterovSampler`, `LangevinDynamics`,
-    `HamiltonianMonteCarlo`) and `InteractionModel` consume a scalar
+    `HamiltonianMonteCarlo`) and `RepulsiveInteraction` consume a scalar
     `BaseModel`. This wrapper turns the field into that scalar energy
     \(g(x)\) so an EqM model samples through any of them with no user code.
 
@@ -310,7 +327,7 @@ class EqMEnergy(BaseModel):
     ``FlowSampler(negate_velocity=True)``.
 
     Note:
-        `InteractionModel` differentiates a summed scalar energy, so it must
+        `RepulsiveInteraction` differentiates a summed scalar energy, so it must
         wrap an explicit mode (``"dot"``/``"mean"``/``"l2"``). Wrapping the
         ``"implicit"`` adapter would differentiate the surrogate rather than use
         the field, giving the wrong drift; use an explicit mode for repulsive /

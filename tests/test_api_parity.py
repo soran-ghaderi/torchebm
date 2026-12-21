@@ -33,7 +33,7 @@ from torchebm.losses import (
     SlicedScoreMatching,
     SlicedScoreMatchingLoss,
 )
-from torchebm.models import ClassifierFreeGuidance, InteractionModel
+from torchebm.models import ClassifierFreeGuidance, RepulsiveInteraction
 from torchebm.samplers import (
     FlowSampler,
     GradientDescentSampler,
@@ -389,7 +389,7 @@ def test_scheduled_interaction_call_matches_legacy_sample():
         strength = TemperatureScheduler(
             epsilon_max=0.1, tau_star=0.5, n_steps=10, sqrt=False
         )
-        return InteractionModel(Quadratic(), sigma_w=2.0, strength=strength)
+        return RepulsiveInteraction(Quadratic(), sigma_w=2.0, strength=strength)
 
     x = torch.randn(8, 2, generator=seeded())
     kwargs = dict(step_size=0.01, noise_scale=0.5)
