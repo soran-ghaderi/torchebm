@@ -10,7 +10,7 @@
   <meta property="og:title" content="{{ page.meta.get('title', page.title) or config.site_name }}" />
   <meta property="og:description" content="{{ page.meta.get('description', '') or config.site_description }}" />
   <meta property="og:url" content="{{ page.canonical_url }}" />
-  <meta property="og:image" content="{{ config.site_url }}assets/images/social_card.png" />
+  <meta property="og:image" content="{{ config.site_url.rstrip('/') }}/assets/images/social_card.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:site_name" content="{{ config.site_name }}" />
@@ -19,6 +19,31 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="{{ page.meta.get('title', page.title) or config.site_name }}" />
   <meta name="twitter:description" content="{{ page.meta.get('description', '') or config.site_description }}" />
-  <meta name="twitter:image" content="{{ config.site_url }}assets/images/social_card.png" />
+  <meta name="twitter:image" content="{{ config.site_url.rstrip('/') }}/assets/images/social_card.png" />
+  {% endif %}
+
+  {% if page and page.is_homepage %}
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareSourceCode",
+      "name": {{ config.site_name | tojson }},
+      "description": {{ config.site_description | tojson }},
+      "url": {{ page.canonical_url | tojson }},
+      "codeRepository": {{ config.repo_url | tojson }},
+      "programmingLanguage": "Python",
+      "runtimePlatform": "PyTorch",
+      "license": "https://opensource.org/licenses/MIT",
+      "author": {"@type": "Person", "name": {{ config.site_author | tojson }}},
+      "identifier": "https://doi.org/10.5281/zenodo.22146744"
+    }
+  </script>
+  {% endif %}
+{% endblock %}
+
+{% block footer %}
+  {{ super() }}
+  {% if page and not page.is_homepage and (page.previous_page or page.next_page) %}
+    {% include "partials/mobile-nav.html" %}
   {% endif %}
 {% endblock %}

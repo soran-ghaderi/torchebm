@@ -19,10 +19,9 @@ Pages are text-only by design: no thumbnails, no embedded images, no committed
 figure assets. The order of the examples is set by a global ``order`` integer in
 each ``meta.yaml`` (numeric folder prefixes like ``00-`` are readability hints
 only). Every tier and section folder gets an index page with a table of the
-examples below it, attached to its nav entry as in the API reference. In the
-nav, examples have a level badge and folders an example-count badge, in the
-style of the mkdocstrings symbol badges. The nav and the index tables are
-sorted by ``order`` (filename-sort fallback).
+examples below it, attached to its nav entry as in the API reference. Tier
+headings have icons. Difficulty appears on example pages and in index tables.
+The nav and the index tables are sorted by ``order`` (filename-sort fallback).
 
 Registered in ``mkdocs.yml`` under ``hooks:``. Uses ``on_config`` (discover, render,
 rebuild nav) and ``on_files`` (inject the pages).
@@ -54,6 +53,12 @@ EXCLUDE_CODE = {"plot.py"}  # plotting scripts: kept in the repository, not show
 CODE_SUFFIXES = (".py", ".sh")
 LANGUAGE_ALIASES = {"yml": "yaml", "md": "markdown", "py": "python", "sh": "bash"}
 LEVELS = ("intro", "intermediate", "advanced")
+TIER_ICONS = {
+    "00-foundations": "material/layers-outline",
+    "10-sampling": "material/chart-scatter-plot",
+    "20-training": "material/tune",
+    "90-showcase": "material/play-box-outline",
+}
 
 # Populated in on_config, consumed in on_files. src_uri -> markdown content.
 _generated: dict[str, str] = {}
@@ -81,18 +86,6 @@ def _level_symbol(level: str) -> str:
     return f'<code class="doc-symbol doc-symbol-nav doc-symbol-{level}" title="{level}"></code>'
 
 
-def _count_symbol(n: int) -> str:
-    r"""Example-count badge of a nav section, styled like the level badges."""
-    if not n:
-        return ""
-    title = f"{n} example" + ("s" if n > 1 else "")
-    return f'<code class="doc-symbol doc-symbol-nav doc-symbol-examples" data-count="{n}" title="{title}"></code>'
-
-
-def _n_examples(node: Any) -> int:
-    return 1 if isinstance(node, str) else sum(_n_examples(v) for v in node.values())
-
-
 def _nav_label(segment: str) -> str:
     r"""Pretty label for a folder segment: drop the numeric ``NN-`` prefix."""
     return _title(re.sub(r"^\d+[-_]", "", segment))
@@ -110,7 +103,7 @@ def _github_url(base: str, path: Path) -> str:
 
 
 def _fix_relative_links(content: str, src_file: Path, base: str) -> str:
-    r"""Rewrite relative links that resolve outside ``docs/`` to GitHub URLs."""
+    r"""Keep generated example links on the site and link other repository files to GitHub."""
     link_pattern = r"\[([^\]]*)\]\((?!(?:https?|ftp)://|#)([^)]+)\)"
 
     def replace_link(match: re.Match) -> str:
@@ -118,6 +111,11 @@ def _fix_relative_links(content: str, src_file: Path, base: str) -> str:
         resolved = (src_file.parent / match.group(2)).resolve()
         if not resolved.exists():
             return match.group(0)
+        if resolved.is_relative_to(EXAMPLES_DIR):
+            if resolved.name == INDEX_FILE:
+                return match.group(0)
+            if (resolved / META_FILE).is_file():
+                return f"[{text}]({match.group(2).rstrip('/')}.md)"
         try:
             resolved.relative_to(ROOT_DIR)
         except ValueError:
@@ -132,7 +130,7 @@ def _render_code_block(file: Path, indent: str = "") -> str:
     lang = LANGUAGE_ALIASES.get(ext, ext)
     text = file.read_text(encoding="utf-8").rstrip()
     fence = _fence_for(text)
-    block = f"{fence}{lang}\n{text}\n{fence}"
+    block = f'{fence}{lang} title="{file.name}"\n{text}\n{fence}'
     if indent:
         block = "\n".join(indent + line if line else line for line in block.splitlines())
     return block + "\n"
@@ -299,6 +297,8 @@ def _render_index(directory: str, items: list[tuple[str, Example]], base: str) -
         head = _fix_relative_links(readme.read_text(encoding="utf-8").rstrip(), readme, base)
     else:
         head = f"# {_nav_label(Path(directory).name)}"
+    if icon := TIER_ICONS.get(directory):
+        head = f"---\nicon: {icon}\n---\n\n{head}"
     table = _render_table(items, directory)
     return head + ("\n\n" + table if table else "") + "\n"
 
@@ -313,7 +313,7 @@ def _render_overview(base: str) -> str:
     if not readme.exists():
         return "# Examples\n"
     body = _fix_relative_links(readme.read_text(encoding="utf-8").rstrip(), readme, base)
-    front = "---\ntitle: Examples\nicon: fontawesome/regular/image\n---\n\n"
+    front = "---\ntitle: Examples\nicon: material/code-tags\n---\n\n"
     return front + body + "\n"
 
 
@@ -333,7 +333,7 @@ def _tree_to_nav(
         else:
             section = f"{prefix}{name}/"
             children = _tree_to_nav(value, section, order_map, title_map)
-            label = _count_symbol(_n_examples(value)) + _nav_label(name)
+            label = _nav_label(name)
             items.append({label: [f"{section}{INDEX_FILE}", *children]})
     return items
 
@@ -371,12 +371,12 @@ def _build_examples_section(
                 used.add(category)
                 srcs = by_category.get(category, [])
                 entries = _build_entries(category, srcs, order_map, title_map)
-                result.append({_count_symbol(len(srcs)) + label: [target, *entries]})
+                result.append({label: [target, *entries]})
                 continue
         result.append(child)
 
     for category in sorted(c for c in by_category if c not in used):
-        label = _count_symbol(len(by_category[category])) + _nav_label(category)
+        label = _nav_label(category)
         result.append({label: _build_entries(category, by_category[category], order_map, title_map)})
 
     return result
@@ -425,7 +425,7 @@ def on_config(config: Any) -> Any:
             continue  # curated on-disk page wins
         _generated[src] = example.generate(base)
         order_map[src] = example.order
-        title_map[src] = _level_symbol(example.difficulty) + example.title
+        title_map[src] = example.title
         folders = src.split("/")[1:-1]
         for depth in range(1, len(folders) + 1):
             by_dir.setdefault("/".join(folders[:depth]), []).append((src, example))

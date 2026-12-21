@@ -6,7 +6,7 @@ Markers in any markdown page are replaced at build time:
     <!-- torchebm:table losses -->          public classes of a subpackage
     <!-- torchebm:table contracts -->       root base classes + docstring contracts
     <!-- torchebm:table deprecations -->    the deprecation ledger
-    <!-- torchebm:cards components -->      Material grid cards, one per subpackage
+    <!-- torchebm:cards components -->      compact links, one per subpackage
     <!-- torchebm:tree packages -->         the package layout tree
 
 Table keys: ``samplers``, ``losses``, ``integrators``, ``interpolants``,
@@ -82,7 +82,7 @@ def _exported_classes(module_name: str) -> list[type]:
             continue
         if inspect.isclass(obj) and not issubclass(obj, enum.Enum) and not _deprecated(obj):
             classes.append(obj)
-    return classes
+    return list(dict.fromkeys(classes))
 
 
 def _torchebm_chain(cls: type) -> list[type]:
@@ -334,22 +334,15 @@ def _subpackages() -> list[str]:
 
 
 def _components_cards(page_src_uri: str) -> str:
-    r"""Compact Material ``grid cards`` block: one icon + name card per subpackage.
-
-    The package list is introspected at build time, so cards can never drift;
-    each card links to the subpackage's API page.
-    """
+    r"""Render a compact list of links to the public subpackage API pages."""
     page_dir = posixpath.dirname(page_src_uri)
-    lines = ['<div class="grid cards" markdown>', ""]
+    lines = ['<div class="component-links" markdown>', ""]
     for name in _subpackages():
         icon = CARD_ICONS.get(name, DEFAULT_CARD_ICON)
         link = _api_link(name, page_dir)
         title = name.upper() if name == "cuda" else name.capitalize()
-        lines.append(
-            f"-   [:{icon.replace('/', '-')}:{{ .lg .middle }} __{title}__]({link})"
-        )
-        lines.append("")
-    lines.append("</div>")
+        lines.append(f"-   [:{icon.replace('/', '-')}: {title}]({link})")
+    lines.extend(["", "</div>"])
     return "\n".join(lines)
 
 

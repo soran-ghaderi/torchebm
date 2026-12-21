@@ -9,7 +9,7 @@ build-backend = "setuptools.build_meta"
 name = "torchebm"
 #version = "0.0.0"
 dynamic = ["version"]
-description = "Simulation-free, GPU-first generative modeling in PyTorch: composable primitives for scalable, stable training of energy-based models, diffusion, flow matching, and equilibrium and energy matching."
+description = "Simulation-free, GPU-first generative modeling in PyTorch: energy-based models, diffusion models, flow matching and one-step generators, with MCMC samplers, score matching, equilibrium matching and MeanFlow."
 readme = "README.md"
 license = { file = "LICENSE" }
 #license = "MIT"
@@ -20,6 +20,11 @@ keywords = [
     "energy-based-models",
     "diffusion-models",
     "flow-matching",
+    "equilibrium-matching",
+    "energy-matching",
+    "one-step-generation",
+    "meanflow",
+    "mcmc",
     "schrodinger-bridge",
     "optimal-transport",
     "generative-models",

@@ -2,7 +2,7 @@
 
 site_name: TorchEBM
 site_url: https://soran-ghaderi.github.io/torchebm/
-site_description: "Simulation-free, GPU-first generative modeling in PyTorch: composable primitives for scalable, stable training of energy-based models, diffusion, flow matching, and equilibrium and energy matching."
+site_description: "Simulation-free, GPU-first generative modeling in PyTorch: energy-based models, diffusion models, flow matching and one-step generators, with MCMC samplers, score matching, equilibrium matching and MeanFlow."
 site_author: Soran Ghaderi
 repo_url: https://github.com/soran-ghaderi/torchebm
 repo_name: soran-ghaderi/torchebm
@@ -81,10 +81,10 @@ nav:
     - api/index.md
   - Examples:
     - Overview: examples/index.md
+    - Training: examples/20-training/index.md
     - Foundations: examples/00-foundations/index.md
     - Sampling: examples/10-sampling/index.md
-    - Training: examples/20-training/index.md
-    - Showcase: examples/90-showcase/index.md
+    - Sampling Demos: examples/90-showcase/index.md
   - Developer Guide:
     - Overview: developer_guide/index.md
     - Architecture: developer_guide/architecture.md
@@ -96,10 +96,11 @@ nav:
   - FAQ: faq/index.md
 
 hooks:
-  - docs/hooks/socialmedia.py
   - docs/hooks/gen_examples.py
   - docs/hooks/gen_diagrams.py
+  - docs/hooks/code_highlight.py
   - docs/hooks/url_schemes.py
+  - docs/hooks/page_descriptions.py
 
 plugins:
   - search
@@ -131,9 +132,9 @@ plugins:
   - llmstxt:
       markdown_description: |
         TorchEBM is a PyTorch library for simulation-free, GPU-first generative
-        modeling: scalable, stable training of energy-based models, diffusion, flow
-        matching, equilibrium, mixed-field and energy matching, flow maps and
-        one-step generators. The model is a scalar or vector field on data space,
+        modeling: energy-based models, diffusion, flow matching and one-step
+        generators.
+        The model is a scalar or vector field on data space,
         optionally time-indexed: a scalar energy whose gradient drives Langevin or
         Hamiltonian dynamics, or a vector field (a velocity, score, or noise
         prediction, time-conditioned or time-invariant) that an ODE or SDE integrates.
@@ -248,7 +249,11 @@ markdown_extensions:
       emoji_index: !!python/name:material.extensions.emoji.twemoji
       emoji_generator: !!python/name:material.extensions.emoji.to_svg
   - pymdownx.highlight:
-      linenums: true
+      auto_title: true
+      auto_title_map:
+        Bash: Terminal
+        BibTeX: citation.bib
+        Text Only: Text
       anchor_linenums: true
       line_spans: __span
       pygments_lang_class: true
@@ -300,7 +305,11 @@ extra_css:
   - stylesheets/extra.css
 
 extra_javascript:
+  - path: javascripts/mobile-nav.js
+    defer: true
   - javascripts/mathjax.js
   - path: javascripts/cards-clickable.js
+    defer: true
+  - path: javascripts/star-count.js
     defer: true
 
