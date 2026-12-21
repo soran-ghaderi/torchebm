@@ -69,6 +69,8 @@ import math
 from abc import ABC, abstractmethod
 from typing import Dict, Any, List, Union
 
+import torch
+
 
 class BaseScheduler(ABC):
     r"""
@@ -952,8 +954,11 @@ class TemperatureScheduler(BaseScheduler):
         self.sqrt = bool(sqrt)
         super().__init__(self._value_at_time(self.t_start))
 
-    def epsilon_at(self, t: float) -> float:
-        r"""Evaluate the raw temperature \(\epsilon(t)\) at virtual time `t`."""
+    def epsilon_at(self, t: Union[float, torch.Tensor]) -> Union[float, torch.Tensor]:
+        r"""Evaluate the raw temperature \(\epsilon(t)\) at one or more virtual times."""
+        if isinstance(t, torch.Tensor):
+            ramp = (t - self.tau_star) / (1.0 - self.tau_star)
+            return self.epsilon_max * ramp.clamp(0, 1)
         if t < self.tau_star:
             return 0.0
         if t < 1.0:
