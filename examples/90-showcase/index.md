@@ -1,10 +1,11 @@
-# Showcase
+# Sampling Demos
 
-Longer scripts that write animations: annealed Langevin dynamics on an image
-density, and integrators against an exact solution.
+How does a sampler know where to move, and how can you tell if it goes off
+course? These two animations use targets you can check by eye.
 
-They need packages beyond TorchEBM (each page lists them), the CI smoke run
-skips them (`ci: skip` in `meta.yaml`), and they write their output to a local,
-gitignored `assets/` folder.
+Start with **From Noise to a Logo** to see an energy function guide particles.
+Then use **Why Solver Choice Matters** to check the numerical steps a sampler
+takes. Both run without training a model.
 
-Theory: [Concepts](../../concepts/index.md).
+Each script saves its output in a local `assets/` folder. See
+[Sampling](../../concepts/sampling.md) for the underlying methods.

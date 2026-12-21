@@ -1,20 +1,18 @@
-"""FlowSampler: integrate a velocity field from noise to data.
+"""ODESampler: integrate a velocity field from noise to data.
 
 For a Gaussian target N(mu, s^2 I) under the linear path x_t = t x1 + (1-t) x0,
 the marginal velocity is closed-form:
 
     u(x, t) = mu + (t s^2 - (1 - t)) / (t^2 s^2 + (1 - t)^2) * (x - t mu)
 
-More steps mean less
-discretization error; integrator= selects a higher-order scheme ("heun", the
-adaptive "dopri5"), and trained velocity models (see 20-training) are called
-the same way.
+Compare Euler integration at three step counts. The same sampler also
+accepts a trained velocity model.
 """
 
 import torch
 from torch import nn
 
-from torchebm.samplers import FlowSampler
+from torchebm.samplers import ODESampler
 
 MU = torch.tensor([2.0, -1.0])
 S = 0.5
@@ -28,7 +26,7 @@ class AnalyticVelocity(nn.Module):
 
 
 model = AnalyticVelocity()
-sampler = FlowSampler(interpolant="linear", integrator="euler")
+sampler = ODESampler(integrator="euler")
 
 torch.manual_seed(0)
 x0 = torch.randn(8192, 2)

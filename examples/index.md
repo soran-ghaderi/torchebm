@@ -1,20 +1,24 @@
 # Examples
 
-Every example is one folder whose `main.py` runs on a bare
-`pip install torchebm`. CI smoke-runs every example outside the Showcase tier
-on pushes and pull requests to `master`.
+Train a generative model and draw new samples from noise. Each example is a
+runnable Python script.
 
-Each page in this section is generated from the `main.py` and `index.md` of
-the folder it documents.
+- **[Flow matching](20-training/06-flow-matching/01-flow-matching-2d/)** learns to generate two curved bands from a cloud of noise. Start here.
+- **[Denoising score matching](20-training/02-score-matching/01-denoising-score-matching/)** learns from noisy training data and samples with Langevin dynamics.
+- **[MeanFlow](20-training/07-flow-maps/02-meanflow-2d/)** compares generation in one, two and four steps.
+- **[Drifting models](20-training/08-one-step-generators/01-drifting-2d/)** train a network to generate a checkerboard in a single call.
 
-## Tiers
+## Browse by topic
 
-| Tier | Covers | Theory |
-| --- | --- | --- |
-| [Foundations](00-foundations/index.md) | energies, datasets, schedulers and interpolants | [Concepts](../concepts/index.md) |
-| [Sampling](10-sampling/index.md) | sampling fixed, known targets | [Sampling](../concepts/sampling.md) |
-| [Training](20-training/index.md) | training models on data | [Training](../concepts/training.md) |
-| [Showcase](90-showcase/index.md) | longer scripts that write animations | [Concepts](../concepts/index.md) |
+| Topic | What you can do |
+| --- | --- |
+| [Training](20-training/index.md) | Train flows, diffusion-style score models, neural EBMs and one-step generators. |
+| [Foundations](00-foundations/index.md) | Prepare datasets, choose interpolation paths and schedule parameters. |
+| [Sampling](10-sampling/index.md) | Check MCMC and flow samplers against known targets. |
+| [Sampling demos](90-showcase/index.md) | Visualize how particles move and where numerical error builds up. |
+
+The first three sections run with `pip install torchebm`. The sampling demos
+use extra plotting packages listed on each page.
 
 ## Folder layout
 
@@ -26,12 +30,12 @@ the folder it documents.
   plot.py     OPTIONAL: renders figures locally (needs matplotlib)
 ```
 
-Outside the Showcase tier, `main.py` imports only `torchebm` and the standard
+Outside the sampling demos, `main.py` imports only `torchebm` and the standard
 library, so it runs on a bare install. It is a linear script: a few constants at the top, then a body
 that ends by printing the result (a shape, a metric, a recovered statistic),
 with no `argparse`, `main()` function or device flags.
 
-**Smoke mode.** Every `main.py` honours `TORCHEBM_SMOKE=1` by shrinking its
+**Smoke mode.** Outside the sampling demos, `main.py` honours `TORCHEBM_SMOKE=1` by shrinking its
 iteration counts so CI can execute it in seconds:
 
 ```python
@@ -59,11 +63,11 @@ ci:
   timeout: 120
 ```
 
-`order` places the example in the global learning path: 0-399 Foundations,
-400-799 Sampling, 800-1199 Training, 1200+ Showcase. `difficulty` is `intro`,
-`intermediate` or `advanced`, shown as a colored badge in the nav, the tables
-and the page. The `ci` block is optional: `timeout` is in
-seconds (default 120), and `skip: true` excludes a heavy showcase from the
+`order` sorts examples within each section. The bands are 0-399 Foundations,
+400-799 Sampling, 800-1199 Training, 1200+ Sampling Demos. `difficulty` is `intro`,
+`intermediate` or `advanced`, shown as a colored badge in the tables and on
+the page. The `ci` block is optional: `timeout` is in
+seconds (default 120), and `skip: true` excludes a sampling demo from the
 smoke run.
 
 ## Adding an example

@@ -1,20 +1,41 @@
-# Integrators vs. the Exact Solution
+# Why Solver Choice Matters
 
-Two animations of the position over time, one curve per integrator.
+**If a sampler follows the wrong path, will smaller steps fix it?**
+TorchEBM uses integrators to advance a flow or propose a move in Hamiltonian
+Monte Carlo (HMC). These two experiments isolate that step so you can check
+the path without training a model or running a full sampling chain.
 
-- `oscillator`: \(\ddot q = -q\) from \(q(0) = 1\), \(p(0) = 0\), with step
-  0.13 for 2.5 periods. Forward Euler (`EulerMaruyamaIntegrator` without
-  diffusion) gains energy and its amplitude grows; `HeunIntegrator` and
-  `RK4Integrator` stay close to the exact solution \(\cos t\).
-- `riemannian`: the non-separable Hamiltonian
-  \(H(x, p) = x^2/2 + p^2/(2 M(x)) + \log M(x)/2\) with \(M(x) = 1 + x^2\), as
-  in Riemann manifold HMC, with step 0.09 for 3 periods, against RK4 with a 20
-  times smaller step. `GeneralisedLeapfrogIntegrator` takes the force and the
-  velocity of \(H\); `LeapfrogIntegrator` takes only \(-U'(x)\) with unit mass,
-  so it integrates the separable Hamiltonian \(x^2/2 + p^2/2\) instead.
+## When smaller steps help
 
-Needs `numpy` and `matplotlib`; the MP4 needs `imageio-ffmpeg`, and the logo
-in the header needs `cairosvg`.
+A harmonic oscillator starts at rest at \(q=1\). Its position is
+\(q(t)=\cos(t)\), so it should stay between −1 and 1 forever.
 
-Writes `assets/integrator_ode.{mp4,gif}` and `assets/integrator_rmhmc.{mp4,gif}`
-next to the script; `--still` adds a PNG of the last frame.
+Watch the peaks of the Euler curve grow. At the default step size of 0.13,
+Euler ends near **−2.75** after 2.5 cycles. Heun and RK4 both end near **−1**.
+These are three ways to solve the same equation. In a flow sampler, the same
+choice affects how closely samples follow the model’s velocity field.
+
+Try `--scene oscillator --h 0.065` and compare the printed maximum position
+error. Halving the step cuts Euler’s error from about 1.75 to 0.67.
+
+## When smaller steps cannot help
+
+In Riemannian HMC, mass can change with position. Here \(M(x)=1+x^2\), so
+the same momentum moves a particle more slowly as it gets farther from zero.
+
+- `GeneralisedLeapfrogIntegrator` uses the position-dependent velocity and
+  force. Its curve closely follows a reference computed with RK4 at one
+  twentieth of the step size.
+- `LeapfrogIntegrator` uses a constant mass of one in this example. Its curve
+  separates from the reference because it solves a different equation.
+  Smaller steps would trace that different path more accurately.
+
+Try `--scene riemannian` to see this comparison alone. The gap between the
+curves shows why the integrator must match the model’s equations.
+
+## Run options
+
+Install `numpy` and `matplotlib` alongside TorchEBM. The script saves both
+animations in `assets/` beside the script. Use `--no-mp4` for GIFs only, or
+install `imageio-ffmpeg` for MP4. Add `--still` for the final frames as PNGs.
+The optional `cairosvg` package renders the logo in the header.

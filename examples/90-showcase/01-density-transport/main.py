@@ -34,7 +34,7 @@ from matplotlib.animation import FuncAnimation, PillowWriter
 from PIL import Image, ImageFilter
 
 from torchebm.core import BaseModel
-from torchebm.samplers.langevin_dynamics import LangevinDynamics
+from torchebm.samplers import LangevinDynamics
 
 OUT = Path(__file__).resolve().parent / "assets"
 CACHE = OUT / "_targets"
@@ -153,28 +153,29 @@ def transport(density: np.ndarray, device: str, n_particles: int = 11000):
     """
     torch.manual_seed(0)
     model = ImageDensity(blurred(density, 36.0)).to(device)
+    # As strokes sharpen, take smaller steps across them while keeping enough
+    # noise for particles to spread along each stroke.
     stages = [
-        (36.0, 9e-3, 0.85, 200, 4),
-        (16.0, 5e-3, 0.6, 200, 4),
-        (7.0, 2.5e-3, 0.4, 220, 4),
-        (3.0, 1.2e-3, 0.24, 240, 4),
-        (1.2, 6e-4, 0.12, 260, 4),
-        (0.5, 3e-4, 0.05, 300, 4),
+        (36.0, 2e-3, 0.75, 200, 4),
+        (16.0, 6.5e-4, 0.70, 200, 4),
+        (7.0, 2.5e-4, 0.64, 220, 4),
+        (3.0, 8e-5, 0.61, 240, 4),
+        (1.2, 2.5e-5, 0.60, 260, 4),
+        (0.5, 9e-6, 0.57, 300, 4),
     ]
 
     x = 2.0 * torch.rand(n_particles, 2, device=device) - 1.0
-    frames = [x.cpu().numpy().copy()]
+    frames = [x.unsqueeze(0)]
 
     for sigma, step_size, noise_scale, n_steps, thin in stages:
         model.set_density(blurred(density, sigma))
         sampler = LangevinDynamics(step_size=step_size, noise_scale=noise_scale)
         trajectory = sampler(model, x, n_steps=n_steps, return_trajectory=True)
         trajectory = trajectory[:, thin - 1 :: thin].clamp_(-1, 1)
-        for k in range(trajectory.shape[1]):
-            frames.append(trajectory[:, k].cpu().numpy().copy())
+        frames.append(trajectory.transpose(0, 1).contiguous())
         x = trajectory[:, -1].contiguous()
 
-    return np.stack(frames, axis=0)
+    return torch.cat(frames).cpu().numpy()
 
 
 def render(frames: np.ndarray, density: np.ndarray, out_path: Path, title: str):
@@ -206,7 +207,7 @@ def render(frames: np.ndarray, density: np.ndarray, out_path: Path, title: str):
         ha="center", va="center", fontsize=15, fontweight="bold", alpha=0.92,
     )
     sub = ax.text(
-        0.5, 0.012, "Langevin transport into an image density · TorchEBM",
+        0.5, 0.012, f"Langevin sampling · {frames.shape[1]:,} points move toward bright regions",
         transform=ax.transAxes, color="#9aa0aa", ha="center", va="center",
         fontsize=8.5,
     )
@@ -238,6 +239,11 @@ TITLES = {
 def run(target: str, device: str):
     density = load_density(target)
     frames = transport(density, device=device)
+    # Count points whose nearest pixel has more than half the peak target weight.
+    pixels = np.rint((frames[[0, -1]] + 1) * (GRID - 1) / 2).astype(int)
+    weights = density[pixels[..., 1], pixels[..., 0]]
+    start, end = (weights > 0.5 * density.max()).mean(axis=1)
+    print(f"{target} · points on bright pixels: {start:.1%} → {end:.1%}")
     render(frames, density, OUT / f"density_transport_{target}.gif", TITLES[target])
 
 

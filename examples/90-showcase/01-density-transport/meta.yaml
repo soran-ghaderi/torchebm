@@ -1,5 +1,5 @@
-title: "Annealed Langevin on an Image"
-summary: "Use the brightness of an image as an unnormalized density and sample it with Langevin dynamics, from a strongly blurred copy of the image to a sharp one; writes a GIF."
+title: "From Noise to a Logo"
+summary: "Turn a logo into an energy function and use TorchEBM’s Langevin sampler to move 11,000 random points onto the letters."
 order: 1200
 difficulty: intermediate
 tags: [langevin, annealed, animation, showcase]
