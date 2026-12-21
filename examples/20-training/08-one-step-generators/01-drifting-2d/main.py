@@ -24,6 +24,7 @@ import os
 
 import torch
 
+from torchebm.datasets import CheckerboardDataset
 from torchebm.losses import DriftingLoss
 from torchebm.models import MLP
 
@@ -36,38 +37,27 @@ NOISE_DIM = 32
 
 torch.manual_seed(0)
 device = "cuda" if torch.cuda.is_available() else "cpu"
-
-
-def checkerboard(n):
-    b = torch.randint(0, 2, (n,), device=device)
-    i = 2 * torch.randint(0, 2, (n,), device=device) + b
-    j = 2 * torch.randint(0, 2, (n,), device=device) + b
-    x = (torch.stack([i, j], dim=1) + torch.rand(n, 2, device=device) - 2) / 2
-    return x + 0.05 * torch.randn(n, 2, device=device)
-
-
+data = CheckerboardDataset(
+    n_samples=N_GEN, range_limit=1.0, cell_size=0.5, parity="even", noise=0.05, device=device
+)
 model = MLP(in_dim=NOISE_DIM, out_dim=2, conditioning=None).to(device)
 loss_fn = DriftingLoss()
 optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
 
 for _ in range(N_STEPS):
     x = model(torch.randn(BATCH_SIZE, NOISE_DIM, device=device))
-    loss = loss_fn(x.unflatten(0, (-1, GROUP_SIZE)), checkerboard(BATCH_SIZE).unflatten(0, (-1, GROUP_SIZE)))
+    positive = data.sample(BATCH_SIZE)
+    loss = loss_fn(x.unflatten(0, (-1, GROUP_SIZE)), positive.unflatten(0, (-1, GROUP_SIZE)))
     optimizer.zero_grad()
     loss.backward()
     optimizer.step()
 
-
-def scores(x):
-    """Share on the occupied squares, and the smallest and largest share of one square."""
-    cell = ((x + 1) * 2).floor().long()
-    occupied = ((cell >= 0) & (cell < 4)).all(dim=1) & (cell.sum(dim=1) % 2 == 0)
-    counts = torch.bincount(cell[occupied, 0] * 4 + cell[occupied, 1], minlength=16)
-    shares = counts[[k for k in range(16) if (k // 4 + k % 4) % 2 == 0]] / len(x)
-    return occupied.float().mean().item(), shares.min().item(), shares.max().item()
-
-
 torch.manual_seed(1)
-for name, samples in (("data", checkerboard(N_GEN)), ("one step", model(torch.randn(N_GEN, NOISE_DIM, device=device)))):
-    inside, low, high = scores(samples.detach())
-    print(f"{name:>8}: {inside:.1%} on the occupied squares, {low:.1%} to {high:.1%} per square")
+with torch.no_grad():
+    generated = model(torch.randn(N_GEN, NOISE_DIM, device=device))
+for name, samples in (("data", data.get_data()), ("one step", generated)):
+    shares = data.cell_fractions(samples)
+    print(
+        f"{name:>8}: {shares.sum():.1%} on the occupied squares, "
+        f"{shares.min():.1%} to {shares.max():.1%} per square"
+    )

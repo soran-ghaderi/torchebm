@@ -8,7 +8,7 @@ interpolant velocity u_t:
 
 The interpolant builds (x_t, u_t) in the loop, the loss compares the model
 output with u_t. Sampling integrates the learned velocity forward from noise
-with FlowSampler (the field points noise -> data).
+with ODESampler (the field points noise -> data).
 
 The model is MLP, which carries DiT's adaLN-Zero conditioning
 on a vector stream by default; conditioning="concat" concatenates x with the
@@ -23,7 +23,7 @@ from torchebm.datasets import TwoMoonsDataset
 from torchebm.interpolants import LinearInterpolant
 from torchebm.losses import FlowMatchingLoss
 from torchebm.models import MLP
-from torchebm.samplers import FlowSampler
+from torchebm.samplers import ODESampler
 
 SMOKE = os.getenv("TORCHEBM_SMOKE") == "1"
 N_STEPS = 20 if SMOKE else 3000
@@ -33,13 +33,13 @@ N_GEN = 128 if SMOKE else 2000
 def train(conditioning):
     """Train a velocity field on two-moons with the given conditioning mode."""
     torch.manual_seed(0)
-    data = TwoMoonsDataset(n_samples=4000, noise=0.05, seed=0).get_data()
+    data = TwoMoonsDataset(n_samples=4000, noise=0.05, seed=0)
     model = MLP(in_dim=2, conditioning=conditioning)
     path = LinearInterpolant()
     loss_fn = FlowMatchingLoss()
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
     for _ in range(N_STEPS):
-        x1 = data[torch.randint(len(data), (256,))]
+        x1 = data.get_batch(256)
         x0 = torch.randn_like(x1)
         t = torch.rand(len(x1))
         x_t, u_t = path(x0, x1, t)
@@ -50,15 +50,10 @@ def train(conditioning):
     return model, data
 
 
-def median_dist(samples, data):
-    """Median distance from each sample to the nearest data point."""
-    return torch.cdist(samples, data).min(dim=1).values.median().item()
-
-
 torch.manual_seed(1)
 x0 = torch.randn(N_GEN, 2)
 
 for conditioning in ("adaln_zero", "concat"):
     model, data = train(conditioning)
-    samples = FlowSampler(integrator="euler")(model, x0, n_steps=100)
-    print(f"{conditioning:11s} median dist to data: {median_dist(samples, data):.3f}")
+    samples = ODESampler(integrator="euler")(model, x0, n_steps=100)
+    print(f"{conditioning:11s} median dist to data: {data.nearest_distances(samples).median():.3f}")

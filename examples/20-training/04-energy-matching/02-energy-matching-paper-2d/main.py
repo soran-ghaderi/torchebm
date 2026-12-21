@@ -1,23 +1,9 @@
-"""Energy Matching, the paper's 2D experiments: 8 Gaussians -> two moons.
+"""Transport an eight-Gaussian mixture to two moons with Energy Matching.
 
-Reproduces the 2D experiments of arXiv:2504.10612 on the paper's own toy
-datasets: an 8-Gaussian ring is transported onto two moons by one
-time-invariant potential V(x), trained in the two phases of EM (an OT flow
-matching warm-up, then contrastive divergence). It also runs the paper's toy
-diagnostics: local intrinsic dimension from the Hessian of V (their Sec. 3.3)
-and diverse sampling with the repulsive interaction energy W, which spreads 64
-chains started from one data point along the manifold (the mechanism of the
-paper's inverse design experiment). Run plot.py afterwards for the figures.
-
-The same scalar potential supplies the training score, the sampling drift,
-the Hessian diagnostics and the energy wrapped by RepulsiveInteraction.
-Generation integrates one SDE over t from 0 to 1, starting from the source
-distribution.
-
-A GPU is recommended (about 8 minutes; CPU is much slower).
+Train a scalar potential, estimate the local dimension from its Hessian
+and compare Langevin samples with and without pairwise repulsion.
 """
 
-import math
 import os
 
 import torch
@@ -28,152 +14,71 @@ from torchebm.couplings import SinkhornCoupling
 from torchebm.datasets import GaussianMixtureDataset, TwoMoonsDataset
 from torchebm.interpolants import LinearInterpolant
 from torchebm.losses import EnergyMatchingLoss
-from torchebm.models import MLP, RepulsiveInteraction, energy_gradient
+from torchebm.models import MLP, RepulsiveInteraction
 from torchebm.samplers import LangevinDynamics
-
-
-def progress(label, step, total, loss):
-    """Inline terminal progress bar (stdlib only)."""
-    if step % 100 and step != total - 1:
-        return
-    bar = "=" * int(30 * (step + 1) / total)
-    end = "\n" if step == total - 1 else ""
-    print(
-        f"\r{label} [{bar:<30}] {step + 1:5d}/{total}  loss {loss.item():.4f}",
-        end=end, flush=True,
-    )
-
-
-def moon_distance(p):
-    """Distance to the nearest point of the two analytic moon arcs."""
-    dists = []
-    for cx, cy, upper in ((0.0, 0.0, True), (1.0, 0.5, False)):
-        v = p - torch.tensor([cx, cy], device=p.device)
-        ang = torch.atan2(v[:, 1], v[:, 0])
-        ang = ang.clamp(0.0, torch.pi) if upper else ang.clamp(-torch.pi, 0.0)
-        arc = torch.stack([ang.cos() + cx, ang.sin() + cy], dim=-1)
-        dists.append((p - arc).norm(dim=1))
-    return torch.stack(dists, dim=1).min(dim=1)
-
+from torchebm.utils import energy_matching_inputs
 
 SMOKE = os.getenv("TORCHEBM_SMOKE") == "1"
 FLOW_STEPS, JOINT_STEPS = (20, 5) if SMOKE else (20000, 2000)
 LANGEVIN_STEPS = 10 if SMOKE else 200
-SWEEP_STEPS = 20 if SMOKE else 200
-EPS_MAX, TAU_STAR, DT = 0.15, 0.8, 0.01
+EPS_MAX = 0.15
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
-
 source = GaussianMixtureDataset(
     n_samples=8000, n_components=8, std=0.1, radius=2.5, seed=0, device=device
-).get_data()
-target = TwoMoonsDataset(n_samples=8000, noise=0.05, seed=1, device=device).get_data()
-
-model = MLP(in_dim=2, conditioning=None, prediction_type="energy").to(device)
-coupling = SinkhornCoupling(reg=0.01)
-path = LinearInterpolant()
-loss_fn = EnergyMatchingLoss(lambda_cd=2.0, cd_trim_fraction=0.0, cd_clamp=None)
-langevin_sweep = LangevinDynamics(
-    step_size=DT,
-    noise_scale=TemperatureScheduler(
-        epsilon_max=EPS_MAX, tau_star=TAU_STAR, n_steps=LANGEVIN_STEPS
-    ),
 )
-langevin_hold = LangevinDynamics(step_size=DT, noise_scale=math.sqrt(EPS_MAX))
-optimizer = torch.optim.Adam(model.parameters(), lr=1e-4)
+data = TwoMoonsDataset(n_samples=8000, noise=0.05, seed=1, device=device)
 
 
-def next_batch():
-    i1 = torch.randint(len(target), (128,), device=device)
-    i0 = torch.randint(len(source), (128,), device=device)
-    return target[i1], source[i0]
+def train():
+    model = MLP(in_dim=2, conditioning=None, prediction_type="energy").to(device)
+    coupling = SinkhornCoupling(reg=0.01)
+    path = LinearInterpolant()
+    loss_fn = EnergyMatchingLoss(cd_trim_fraction=0.0, cd_clamp=None)
+    optimizer = torch.optim.Adam(model.parameters(), lr=1e-4)
+
+    temperature = TemperatureScheduler(epsilon_max=EPS_MAX, n_steps=LANGEVIN_STEPS)
+    sweep = LangevinDynamics(step_size=0.01, noise_scale=temperature)
+    hold = LangevinDynamics(step_size=0.01, noise_scale=EPS_MAX**0.5)
+
+    for step in range(FLOW_STEPS + JOINT_STEPS):
+        x1 = data.get_batch(128)
+        x0 = source.get_batch(128)
+        x0, x1 = coupling(x0, x1)
+        inputs = energy_matching_inputs(
+            model, x0, x1, interpolant=path,
+            samplers=(sweep, hold) if step >= FLOW_STEPS else None,
+            n_steps=LANGEVIN_STEPS,
+        )
+        loss = loss_fn(*inputs)
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+    return model, sweep, hold
 
 
-def compute_loss(x1, x0, contrastive):
-    x0, x1 = coupling(x0, x1)
-    t = torch.rand(len(x1), device=device)
-    x_t, u_t = path(x0, x1, t)
-    x_t = x_t + 0.1 * torch.randn_like(x_t)
-    x_t.requires_grad_()
-    score = -energy_gradient(model(x_t), x_t, create_graph=True)
-    if not contrastive:
-        return loss_fn(score, u_t, t)
-    half = len(x1) // 2
-    negatives = torch.cat([
-        langevin_sweep(model, x0[:half], n_steps=LANGEVIN_STEPS),
-        langevin_hold(model, x1[half:], n_steps=LANGEVIN_STEPS),
-    ])
-    return loss_fn(score, u_t, t, model(x1), model(negatives))
+def hessian_eigs(model, points):
+    """Eigenvalues of the energy Hessian at each point."""
+
+    def energy(x):
+        return model(x.unsqueeze(0)).squeeze(0)
+
+    return torch.linalg.eigvalsh(vmap(hessian(energy))(points)).detach()
 
 
-for step in range(FLOW_STEPS):
-    x1, x0 = next_batch()
-    loss = compute_loss(x1, x0, contrastive=False)
-    optimizer.zero_grad()
-    loss.backward()
-    optimizer.step()
-    progress("phase 1 (OT flow)", step, FLOW_STEPS, loss)
+if __name__ == "__main__":
+    model, sampler, hold = train()
+    x0 = source.get_batch(4000, replacement=False)
+    samples = sampler(model, x0, n_steps=LANGEVIN_STEPS)
+    distance = data.nearest_distances(samples)
+    print(f"Median distance to the data: {distance.median():.3f}")
 
-for step in range(JOINT_STEPS):
-    x1, x0 = next_batch()
-    loss = compute_loss(x1, x0, contrastive=True)
-    optimizer.zero_grad()
-    loss.backward()
-    optimizer.step()
-    progress("phase 2 (EM)     ", step, JOINT_STEPS, loss)
+    eig = hessian_eigs(model, data.get_data()[:512])
+    rank = (eig > 0.3 * eig[:, 1:].clamp(min=1e-6)).sum(dim=1)
+    print(f"Mean local dimension: {(2.0 - rank).mean():.2f}")
 
-
-temperature = TemperatureScheduler(
-    epsilon_max=EPS_MAX, tau_star=TAU_STAR, n_steps=SWEEP_STEPS, t_end=1.0
-)
-sampler = LangevinDynamics(step_size=DT, noise_scale=temperature)
-x_init = source[torch.randperm(len(source), device=device)[:4000]]
-samples = sampler(model, x_init, n_steps=SWEEP_STEPS)
-
-near = moon_distance(samples)
-outer = (near.indices == 0).float().mean()
-print(
-    f"transport 8 Gaussians -> moons: median distance {near.values.median():.3f}"
-    f"  within 0.15: {(near.values < 0.15).float().mean():.1%}"
-    f"  outer/inner split: {outer:.1%}/{1 - outer:.1%}"
-)
-
-
-def hessian_eigs(points):
-    """Eigenvalues of the Hessian of V at `points`.
-
-    LID = d - rank(grad^2 V): flat (small-eigenvalue) directions are tangent to
-    the manifold. The rank uses a per-point relative threshold and is
-    meaningful on the density ridge, where V is convex. The moons are curves,
-    so the true LID is 1.
-    """
-    v_single = lambda p: model(p.unsqueeze(0)).squeeze(0)
-    return torch.linalg.eigvalsh(vmap(hessian(v_single))(points)).detach()
-
-
-eig_data = hessian_eigs(target[:512])
-rank = (eig_data > 0.3 * eig_data[:, 1:].clamp(min=1e-6)).sum(dim=1)
-lid_data = 2.0 - rank.float()
-x_random = torch.rand(512, 2, device=device) * 4.0 - torch.tensor([1.5, 1.5], device=device)
-eig_random = hessian_eigs(x_random)
-print(
-    f"LID at data points: mean {lid_data.mean():.2f} (true manifold dim: 1)"
-    f"   stiff-eigenvalue medians: data {eig_data[:, 1].median():.1f}"
-    f" vs off-manifold {eig_random[:, 1].median():.1f}"
-)
-
-x_seed = target[:1].expand(64, -1).contiguous()
-samples_plain = langevin_hold(model, x_seed, n_steps=SWEEP_STEPS)
-interaction_model = RepulsiveInteraction(model, sigma_w=4.0, strength=0.15)
-samples_repulsive = langevin_hold(interaction_model, x_seed, n_steps=SWEEP_STEPS)
-
-
-def mean_pairwise(x):
-    return torch.pdist(x).mean()
-
-
-print(
-    f"diversity (mean pairwise distance) from one seed point:"
-    f"  plain {mean_pairwise(samples_plain):.2f}"
-    f"  vs  repulsive {mean_pairwise(samples_repulsive):.2f}"
-)
+    x_seed = data.get_data()[:1].expand(64, -1).contiguous()
+    repulsive = RepulsiveInteraction(model, sigma_w=4.0, strength=0.15)
+    for name, potential in (("plain", model), ("repulsive", repulsive)):
+        chains = hold(potential, x_seed, n_steps=LANGEVIN_STEPS)
+        print(f"{name} mean pairwise distance: {torch.pdist(chains).mean():.2f}")

@@ -24,11 +24,11 @@ modes (4% of the data), and by the root-mean-square distance to the nearest
 mode.
 """
 
-import math
 import os
 
 import torch
 
+from torchebm.datasets import GaussianMixtureDataset
 from torchebm.losses import DriftingLoss, WFlowLoss
 from torchebm.models import MLP
 
@@ -41,45 +41,33 @@ NOISE_DIM = 32
 
 torch.manual_seed(0)
 device = "cuda" if torch.cuda.is_available() else "cpu"
-angles = torch.arange(6, device=device) * (math.pi / 3)
-modes = torch.cat(
-    [
-        torch.stack([angles.cos(), angles.sin()], dim=1),
-        torch.tensor([[0.0, 3.0], [0.0, -3.0]], device=device),
-    ]
+ring = GaussianMixtureDataset.ring_centers(6, device=device)
+outliers = torch.tensor([[0.0, 3.0], [0.0, -3.0]], device=device)
+data = GaussianMixtureDataset(
+    n_samples=N_SAMPLES,
+    centers=torch.cat([ring, outliers]),
+    weights=[0.16] * 6 + [0.02] * 2,
+    std=0.05,
 )
-weights = torch.tensor([0.16] * 6 + [0.02] * 2, device=device)
-
-
-def mixture(n):
-    return modes[torch.multinomial(weights, n, replacement=True)] + 0.05 * torch.randn(n, 2, device=device)
 
 
 def generate(model, n):
     return model(torch.randn(n, NOISE_DIM, device=device))
 
 
-w_flow_loss = WFlowLoss(reg=0.02, n_iters=10)
-drifting_loss = DriftingLoss()
-
-
-def w_flow_step(model, x, positive):
-    with torch.no_grad():
-        second_batch = generate(model, BATCH_SIZE).unflatten(0, (-1, GROUP_SIZE))
-    return w_flow_loss(x, positive, second_batch)
-
-
-def drifting_step(model, x, positive):
-    return drifting_loss(x, positive)
-
-
-def train(loss_step):
+def train(loss_fn):
     torch.manual_seed(0)
     model = MLP(in_dim=NOISE_DIM, out_dim=2, conditioning=None).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=2e-4, betas=(0.9, 0.95), weight_decay=0.0)
     for _ in range(N_STEPS):
         x = generate(model, BATCH_SIZE).unflatten(0, (-1, GROUP_SIZE))
-        loss = loss_step(model, x, mixture(BATCH_SIZE).unflatten(0, (-1, GROUP_SIZE)))
+        positive = data.sample(BATCH_SIZE).unflatten(0, (-1, GROUP_SIZE))
+        if isinstance(loss_fn, WFlowLoss):
+            with torch.no_grad():
+                second_batch = generate(model, BATCH_SIZE).unflatten(0, (-1, GROUP_SIZE))
+            loss = loss_fn(x, positive, second_batch)
+        else:
+            loss = loss_fn(x, positive)
         optimizer.zero_grad()
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
@@ -87,22 +75,15 @@ def train(loss_step):
     return model
 
 
-def scores(x):
-    """Total variation distance of the mode shares, share on the small modes, and RMS distance to the nearest mode."""
-    distance, nearest = torch.cdist(x, modes).min(dim=1)
-    shares = torch.bincount(nearest, minlength=len(modes)) / len(x)
-    return (
-        0.5 * (shares - weights).abs().sum().item(),
-        shares[6:].sum().item(),
-        distance.square().mean().sqrt().item(),
-    )
-
-
-models = {"W-Flow": train(w_flow_step), "drifting": train(drifting_step)}
+models = {
+    "W-Flow": train(WFlowLoss(reg=0.02, n_iters=10)),
+    "drifting": train(DriftingLoss()),
+}
 torch.manual_seed(1)
-samples = {"data": mixture(N_SAMPLES)}
+samples = {"data": data.get_data()}
 with torch.no_grad():
     samples.update({name: generate(model, N_SAMPLES) for name, model in models.items()})
 for name, x in samples.items():
-    tv, small, rms = scores(x)
-    print(f"{name:>8}: total variation {tv:.4f}, small modes {small:.1%}, RMS distance {rms:.4f}")
+    shares, rms = data.mode_statistics(x)
+    tv = 0.5 * (shares - data.weights).abs().sum()
+    print(f"{name:>8}: total variation {tv:.4f}, small modes {shares[6:].sum():.1%}, RMS distance {rms:.4f}")

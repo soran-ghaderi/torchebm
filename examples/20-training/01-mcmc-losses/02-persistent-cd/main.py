@@ -23,17 +23,18 @@ from torchebm.utils import ReplayBuffer
 SMOKE = os.getenv("TORCHEBM_SMOKE") == "1"
 N_STEPS = 20 if SMOKE else 1000
 
+data = TwoMoonsDataset(n_samples=3000, noise=0.05, seed=0)
 
-data = TwoMoonsDataset(n_samples=3000, noise=0.05, seed=0).get_data()
-
-model = MLP(in_dim=2, hidden_dim=128, depth=2, conditioning=None, prediction_type="energy")
+model = MLP(
+    in_dim=2, hidden_dim=128, depth=2, conditioning=None, prediction_type="energy"
+)
 sampler = LangevinDynamics(step_size=0.1, noise_scale=1.0)
 loss_fn = ContrastiveDivergenceLoss()
 buffer = ReplayBuffer(capacity=8192, sample_shape=(2,))
 optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
 
 for step in range(N_STEPS):
-    batch = data[torch.randint(len(data), (256,))]
+    batch = data.get_batch(256)
     negatives = sampler(model, buffer.sample(256), n_steps=10)
     buffer.add(negatives)
     loss = loss_fn(model(batch), model(negatives))
@@ -41,5 +42,4 @@ for step in range(N_STEPS):
     loss.backward()
     optimizer.step()
     if step % 200 == 0:
-        gap = model(negatives).mean() - model(batch).mean()
-        print(f"step {step:4d}  loss {loss.item():+.3f}  E(neg) - E(data) = {gap.item():+.3f}")
+        print(f"step {step:4d}  loss {loss.item():+.3f}")

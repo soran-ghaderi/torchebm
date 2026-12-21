@@ -1,29 +1,9 @@
-"""Energy Matching: one scalar potential for OT transport and Boltzmann sampling.
+"""Train a scalar energy to generate two moons from Gaussian noise.
 
-EM (arXiv:2504.10612) trains a time-invariant potential V(x) in two phases:
-a warm-up where -grad V regresses onto minibatch-OT displacements, then a joint
-phase that adds contrastive divergence with temperature-scheduled Langevin
-negatives, which concentrates exp(-V/eps_max) near the data. Generation
-integrates one SDE: deterministic transport below tau*, then Langevin dynamics
-with the temperature rising to eps_max.
-
-The flow term uses -grad V, while the contrastive term uses the scalar
-energy V directly. The samplers differentiate V when they need the score.
-SinkhornCoupling(reg=0.01) pairs each batch; ExactOTCoupling solves the exact
-assignment at a higher cost per step. The negatives come half from
-noise, chains following the temperature schedule eps(t), and half from data,
-chains held at eps_max; the weight of the flow term decays linearly from 1 at
-tau* to 0 at t = 1 (flow_weight_cutoff).
-
-This reproduces the paper's 2D toy experiment (two moons; tau*=0.8,
-eps_max=0.15, 200-step Langevin negatives, dt=0.01, lambda_cd=2.0, lr=1e-4,
-20000 flow + 2000 joint steps, 0.1 smoothing noise on x_t, plain CD without
-trim/clamp). Expected result: both moons about equally populated, with a
-median distance to the data of about 0.1 (about 0.03 for the data itself). A
-GPU is recommended (about 7 minutes; CPU is much slower).
+First fit the negative energy gradient to optimal transport displacements, then
+add contrastive divergence with temperature-scheduled Langevin samples.
 """
 
-import math
 import os
 
 import torch
@@ -33,94 +13,48 @@ from torchebm.couplings import SinkhornCoupling
 from torchebm.datasets import TwoMoonsDataset
 from torchebm.interpolants import LinearInterpolant
 from torchebm.losses import EnergyMatchingLoss
-from torchebm.models import MLP, energy_gradient
+from torchebm.models import MLP
 from torchebm.samplers import LangevinDynamics
-
-
-def progress(label, step, total, loss):
-    """Inline terminal progress bar (stdlib only)."""
-    if step % 100 and step != total - 1:
-        return
-    bar = "=" * int(30 * (step + 1) / total)
-    end = "\n" if step == total - 1 else ""
-    print(
-        f"\r{label} [{bar:<30}] {step + 1:5d}/{total}  loss {loss.item():.4f}",
-        end=end, flush=True,
-    )
-
+from torchebm.utils import energy_matching_inputs
 
 SMOKE = os.getenv("TORCHEBM_SMOKE") == "1"
 FLOW_STEPS, JOINT_STEPS = (20, 5) if SMOKE else (20000, 2000)
 LANGEVIN_STEPS = 10 if SMOKE else 200
-SWEEP_STEPS = 20 if SMOKE else 200
-EPS_MAX, TAU_STAR, DT = 0.15, 0.8, 0.01
+EPS_MAX = 0.15
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
-data = TwoMoonsDataset(n_samples=8000, noise=0.05, seed=0, device=device).get_data()
-
-model = MLP(in_dim=2, conditioning=None, prediction_type="energy").to(device)
-coupling = SinkhornCoupling(reg=0.01)
-path = LinearInterpolant()
-loss_fn = EnergyMatchingLoss(lambda_cd=2.0, cd_trim_fraction=0.0, cd_clamp=None)
-langevin_sweep = LangevinDynamics(
-    step_size=DT,
-    noise_scale=TemperatureScheduler(
-        epsilon_max=EPS_MAX, tau_star=TAU_STAR, n_steps=LANGEVIN_STEPS
-    ),
-)
-langevin_hold = LangevinDynamics(step_size=DT, noise_scale=math.sqrt(EPS_MAX))
-optimizer = torch.optim.Adam(model.parameters(), lr=1e-4)
+data = TwoMoonsDataset(n_samples=8000, noise=0.05, seed=0, device=device)
 
 
-def compute_loss(x1, contrastive):
-    x0, x1 = coupling(torch.randn_like(x1), x1)
-    t = torch.rand(len(x1), device=device)
-    x_t, u_t = path(x0, x1, t)
-    x_t = x_t + 0.1 * torch.randn_like(x_t)
-    x_t.requires_grad_()
-    score = -energy_gradient(model(x_t), x_t, create_graph=True)
-    if not contrastive:
-        return loss_fn(score, u_t, t)
-    half = len(x1) // 2
-    negatives = torch.cat([
-        langevin_sweep(model, x0[:half], n_steps=LANGEVIN_STEPS),
-        langevin_hold(model, x1[half:], n_steps=LANGEVIN_STEPS),
-    ])
-    return loss_fn(score, u_t, t, model(x1), model(negatives))
+def train():
+    model = MLP(in_dim=2, conditioning=None, prediction_type="energy").to(device)
+    coupling = SinkhornCoupling(reg=0.01)
+    path = LinearInterpolant()
+    loss_fn = EnergyMatchingLoss(cd_trim_fraction=0.0, cd_clamp=None)
+    optimizer = torch.optim.Adam(model.parameters(), lr=1e-4)
 
+    temperature = TemperatureScheduler(epsilon_max=EPS_MAX, n_steps=LANGEVIN_STEPS)
+    sweep = LangevinDynamics(step_size=0.01, noise_scale=temperature)
+    hold = LangevinDynamics(step_size=0.01, noise_scale=EPS_MAX**0.5)
 
-for phase, n_steps in ((1, FLOW_STEPS), (2, JOINT_STEPS)):
-    for step in range(n_steps):
-        batch = data[torch.randint(len(data), (128,), device=device)]
-        loss = compute_loss(batch, contrastive=phase == 2)
+    for step in range(FLOW_STEPS + JOINT_STEPS):
+        x1 = data.get_batch(128)
+        x0, x1 = coupling(torch.randn_like(x1), x1)
+        inputs = energy_matching_inputs(
+            model, x0, x1, interpolant=path,
+            samplers=(sweep, hold) if step >= FLOW_STEPS else None,
+            n_steps=LANGEVIN_STEPS,
+        )
+        loss = loss_fn(*inputs)
         optimizer.zero_grad()
         loss.backward()
         optimizer.step()
-        progress(f"phase {phase}", step, n_steps, loss)
-
-temperature = TemperatureScheduler(
-    epsilon_max=EPS_MAX, tau_star=TAU_STAR, n_steps=SWEEP_STEPS, t_end=1.0
-)
-sampler = LangevinDynamics(step_size=DT, noise_scale=temperature)
-samples = sampler(model, torch.randn(4000, 2, device=device), n_steps=SWEEP_STEPS)
+    return model, sweep
 
 
-def moon_distance(p):
-    """Distance to the nearest point of the two analytic moon arcs."""
-    dists = []
-    for cx, cy, upper in ((0.0, 0.0, True), (1.0, 0.5, False)):
-        v = p - torch.tensor([cx, cy], device=p.device)
-        ang = torch.atan2(v[:, 1], v[:, 0])
-        ang = ang.clamp(0.0, torch.pi) if upper else ang.clamp(-torch.pi, 0.0)
-        arc = torch.stack([ang.cos() + cx, ang.sin() + cy], dim=-1)
-        dists.append((p - arc).norm(dim=1))
-    return torch.stack(dists, dim=1).min(dim=1)
-
-
-near = moon_distance(samples)
-outer = (near.indices == 0).float().mean()
-print(
-    f"median distance to moons: {near.values.median():.3f}"
-    f"  within 0.15: {(near.values < 0.15).float().mean():.1%}"
-    f"  outer/inner split: {outer:.1%}/{1 - outer:.1%}"
-)
+if __name__ == "__main__":
+    model, sampler = train()
+    x0 = torch.randn(4000, 2, device=device)
+    samples = sampler(model, x0, n_steps=LANGEVIN_STEPS)
+    distance = data.nearest_distances(samples)
+    print(f"Median distance to the data: {distance.median():.3f}")

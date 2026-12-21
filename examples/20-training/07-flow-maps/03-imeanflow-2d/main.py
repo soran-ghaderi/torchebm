@@ -23,11 +23,11 @@ center of its own class and by the median distance to that center, next to
 the same scores of the data.
 """
 
-import math
 import os
 
 import torch
 
+from torchebm.datasets import GaussianMixtureDataset
 from torchebm.interpolants import LinearInterpolant
 from torchebm.losses import MeanFlowLoss
 from torchebm.models import MLP
@@ -43,8 +43,9 @@ STD = 0.2
 
 torch.manual_seed(0)
 device = "cuda" if torch.cuda.is_available() else "cpu"
-angles = 2 * math.pi * torch.arange(N_CLASSES, device=device) / N_CLASSES
-centers = torch.stack([angles.cos(), angles.sin()], dim=1)
+data = GaussianMixtureDataset(
+    n_samples=N_GEN, n_components=N_CLASSES, std=STD, device=device
+)
 model = MLP(
     in_dim=2,
     num_classes=N_CLASSES,
@@ -59,8 +60,7 @@ null = torch.full((BATCH_SIZE,), N_CLASSES, device=device)
 full_interval = torch.tensor([0.0, 1.0], device=device).expand(2 * BATCH_SIZE, 2)
 
 for _ in range(N_STEPS):
-    y = torch.randint(N_CLASSES, (BATCH_SIZE,), device=device)
-    x1 = centers[y] + STD * torch.randn(BATCH_SIZE, 2, device=device)
+    x1, y = data.sample(BATCH_SIZE, return_labels=True)
     s, t = sample_time_pairs(BATCH_SIZE, flow_matching_ratio=0.5, device=device)
     scale, interval = sample_guidance(BATCH_SIZE, flow_matching_ratio=0.5, device=device)
     x_s, v = path(torch.randn_like(x1), x1, s)
@@ -77,7 +77,7 @@ for _ in range(N_STEPS):
         ).chunk(2)
     v_guided = v + (1 - 1 / w).unsqueeze(1) * (v_c - v_u)
     drop = torch.arange(BATCH_SIZE, device=device) < (torch.rand(BATCH_SIZE, device=device) < 0.1).sum()
-    y = torch.where(drop, null, y)
+    y = model.y_embedder.maybe_drop_labels(y, force_drop_mask=drop)
     v_guided = torch.where(drop.unsqueeze(1), v, v_guided)
     u, du_ds = average_velocity_jvp(
         model,
@@ -94,16 +94,17 @@ for _ in range(N_STEPS):
     loss.backward()
     optimizer.step()
 
+
 def scores(samples, y):
     """Share of samples nearest to their class center, and median distance to it."""
-    accuracy = (torch.cdist(samples, centers).argmin(dim=1) == y).float().mean().item()
-    return accuracy, (samples - centers[y]).norm(dim=1).median().item()
+    accuracy = (torch.cdist(samples, data.centers).argmin(dim=1) == y).float().mean().item()
+    return accuracy, (samples - data.centers[y]).norm(dim=1).median().item()
 
 
 torch.manual_seed(1)
 x0 = torch.randn(N_GEN, 2, device=device)
-y = torch.arange(N_GEN, device=device) % N_CLASSES
-accuracy, distance = scores(centers[y] + STD * torch.randn(N_GEN, 2, device=device), y)
+y = data.labels
+accuracy, distance = scores(data.get_data(), y)
 print(f" data: {accuracy:.1%} nearest to their class center, median distance {distance:.3f}")
 sampler = FlowMapSampler(prediction_type="average_velocity")
 for omega in (1.0, 2.0, 4.0):

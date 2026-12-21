@@ -9,6 +9,7 @@ both; the analytic models have closed-form scores.
 import torch
 
 from torchebm.core import GaussianModel, DoubleWellModel, RosenbrockModel
+from torchebm.datasets import GridDataset
 
 models = {
     "gaussian": GaussianModel(
@@ -20,8 +21,7 @@ models = {
     "rosenbrock": RosenbrockModel(prediction_type=("energy", "score")),
 }
 
-xs = torch.linspace(-3.0, 3.0, 25)
-grid = torch.stack(torch.meshgrid(xs, xs, indexing="xy"), dim=-1).reshape(-1, 2)
+grid = GridDataset(n_samples_per_dim=25, range_limit=3.0, noise=0.0).get_data()
 
 for name, model in models.items():
     energy, score = model(grid)

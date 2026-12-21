@@ -31,13 +31,8 @@ M = 128
 LOG2_M = 7
 
 
-def median_dist(samples, data):
-    """Median distance from each sample to the nearest data point."""
-    return torch.cdist(samples, data).min(dim=1).values.median().item()
-
-
 torch.manual_seed(0)
-data = TwoMoonsDataset(n_samples=4000, noise=0.05, seed=0).get_data()
+data = TwoMoonsDataset(n_samples=4000, noise=0.05, seed=0)
 model = MLP(in_dim=2, prediction_type="average_velocity")
 ema = AveragedModel(model, multi_avg_fn=get_ema_multi_avg_fn(0.999))
 path = LinearInterpolant()
@@ -51,7 +46,7 @@ k = torch.cat([k, k.new_zeros(n - len(k))])
 d = 0.5 ** (k + 1)
 
 for _ in range(N_STEPS):
-    x1 = data[torch.randint(len(data), (BATCH_SIZE,))]
+    x1 = data.get_batch(BATCH_SIZE)
     x0 = torch.randn_like(x1)
     t = torch.floor(torch.rand(n) * 2.0**k) / 2.0**k
     x_t, _ = path(x0[:n], x1[:n], t)
@@ -77,4 +72,4 @@ x0 = torch.randn(N_GEN, 2)
 sampler = FlowMapSampler(prediction_type="average_velocity")
 for n_steps in (1, 2, 4, 128):
     samples = sampler(ema.module, x0, n_steps=n_steps)
-    print(f"{n_steps:3d} steps: median dist to data {median_dist(samples, data):.3f}")
+    print(f"{n_steps:3d} steps: median dist to data {data.nearest_distances(samples).median():.3f}")

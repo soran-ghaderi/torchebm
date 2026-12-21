@@ -1,6 +1,6 @@
 title: "Flow Matching in 2D"
-summary: "Train a time-conditioned velocity field with FlowMatchingLoss and integrate it noise-to-data with FlowSampler, comparing the adaLN-Zero and concat conditioning of TimeConditionedMLP."
-order: 1000
+summary: "Learn the shape of Two Moons from data, then generate new points from noise with FlowSampler. Compare two ways of giving the network the current time."
+order: 800
 difficulty: intro
-tags: [flow-matching, training, flow, 2d-energy]
+tags: [flow-matching, training, flow]
 entrypoint: main.py

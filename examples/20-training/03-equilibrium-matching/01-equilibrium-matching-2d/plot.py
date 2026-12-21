@@ -11,43 +11,18 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import torch
 
-from torchebm.datasets import TwoMoonsDataset
-from torchebm.interpolants import LinearInterpolant
-from torchebm.losses import EquilibriumMatchingLoss
-from torchebm.models import MLP, RepulsiveInteraction, energy_gradient
-from torchebm.samplers import FlowSampler, GradientDescentSampler
+from main import SMOKE, train
+from torchebm.models import MLP, RepulsiveInteraction
+from torchebm.samplers import GradientDescentSampler, ODESampler
 
-
-def train(model, steps=3000):
-    torch.manual_seed(0)
-    data = TwoMoonsDataset(n_samples=4000, noise=0.05, seed=0).get_data()
-    path = LinearInterpolant()
-    loss_fn = EquilibriumMatchingLoss()
-    optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
-    for _ in range(steps):
-        x1 = data[torch.randint(len(data), (256,))]
-        x0 = torch.randn_like(x1)
-        t = torch.rand(len(x1))
-        x_t, u_t = path(x0, x1, t)
-        if model.prediction_type == "energy":
-            x_t.requires_grad_()
-            field = -energy_gradient(model(x_t), x_t, create_graph=True)
-        else:
-            field = model(x_t)
-        loss = loss_fn(field, u_t, t)
-        optimizer.zero_grad()
-        loss.backward()
-        optimizer.step()
-    return data
-
-
+steps = 20 if SMOKE else 3000
 model = MLP(in_dim=2, depth=2, conditioning=None)
-data = train(model)
+data = train(model, steps).get_data()
 energy_model = MLP(in_dim=2, depth=2, conditioning=None, prediction_type="energy")
-train(energy_model)
+train(energy_model, steps)
 x0 = torch.randn(4000, 2)
 
-samples_ode = FlowSampler(integrator="euler")(model, x0, n_steps=100)
+samples_ode = ODESampler(integrator="euler")(model, x0, n_steps=100)
 samples_gd = GradientDescentSampler(step_size=0.05, prediction_type="velocity")(
     model, x0, n_steps=200
 )
@@ -61,7 +36,7 @@ samples_repulsive = GradientDescentSampler(step_size=0.01)(
 panels = [
     ("data", data.numpy(), "#9aa0aa"),
     ("implicit + ODE", samples_ode.numpy(), "#C7FF00"),
-    ("implicit + gradient ascent", samples_gd.numpy(), "#00C7A6"),
+    ("implicit + gradient descent", samples_gd.numpy(), "#00C7A6"),
     ("diverse (repulsion W)", samples_repulsive.numpy(), "#e11212"),
 ]
 fig, axes = plt.subplots(1, 4, figsize=(15, 4), dpi=130)

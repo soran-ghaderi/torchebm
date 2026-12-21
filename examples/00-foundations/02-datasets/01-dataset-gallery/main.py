@@ -1,9 +1,8 @@
 """Synthetic 2D benchmarks: the standard toy targets used across flow and EBM papers.
 
-Each dataset is a torch Dataset generating (n_samples, 2) points on construction;
-get_data() returns the full tensor for direct batching, and len(dataset) and
-dataset[i] work as usual. All share seed, device and dtype, plus per-dataset arguments
-(n_samples, noise, std, radius, ...; the grid counts points per dimension).
+Each dataset stores points on construction. Use get_data() for the full
+tensor or get_batch(n) to sample stored rows. CheckerboardDataset and
+GaussianMixtureDataset also support sample(n) for fresh draws.
 """
 
 import torch

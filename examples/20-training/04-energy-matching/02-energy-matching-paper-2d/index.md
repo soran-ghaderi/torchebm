@@ -3,11 +3,13 @@
 Reproduces the 2D experiments of [Energy Matching (arXiv:2504.10612)](https://arxiv.org/abs/2504.10612)
 on the paper's own toy datasets: a single time-invariant potential
 \(V(x)\) transports an 8-Gaussian ring onto two moons, then samples its
-Boltzmann density near the data. `main.py` trains with live terminal
-progress and prints the quantitative checks; `plot.py` renders the figures.
+Boltzmann density near the data. `main.py` reports the median distance to
+the data, local dimension and sample diversity.
 
-`plot.py` renders four figures locally:
+`plot.py` runs the same training loop and renders five figures.
 
+- **Transport trajectories** show how the learned energy moves samples from
+  the Gaussian mixture to the two moons.
 - **Sample evolution along the SDE**: deterministic transport below
   \(\tau^*\), Langevin dynamics with a rising temperature after it.
 - **The two-regime schedule**: temperature \(\epsilon(t)\) and the flow-loss

@@ -8,7 +8,7 @@ constant time input. As in the paper's two-dimensional example (Sec. 4.5,
 App. D): five points on a regular pentagon of radius 0.5 with probabilities
 0.50, 0.20, 0.15, 0.10 and 0.05, a = 0.8, multiplier 4, and an endpoint
 penalty of weight 0.1 for both models, which differ only in the time input,
-set by max_time of the model: a for mixed-field matching, 0 for equilibrium
+set by max_time for mixed-field matching and time_invariant for equilibrium
 matching.
 Each model is an MLP with three hidden layers of 128 units on the point and
 five time features, trained with Adam at learning rate 1e-3 and batch 1024 for
@@ -30,8 +30,10 @@ import os
 import torch
 from torch import nn
 
+from torchebm.datasets import GaussianMixtureDataset
 from torchebm.interpolants import LinearInterpolant
 from torchebm.losses import MixedFieldMatchingLoss
+from torchebm.models import MLP
 from torchebm.samplers import GradientDescentSampler, MixedFieldSampler
 
 SMOKE = os.getenv("TORCHEBM_SMOKE") == "1"
@@ -45,49 +47,31 @@ THRESHOLD = 0.8
 
 torch.manual_seed(0)
 device = "cuda" if torch.cuda.is_available() else "cpu"
-angles = torch.arange(5, device=device) * (2 * math.pi / 5)
-points = 0.5 * torch.stack([angles.cos(), angles.sin()], dim=1)
-probabilities = torch.tensor([0.50, 0.20, 0.15, 0.10, 0.05], device=device)
+data = GaussianMixtureDataset(
+    n_components=5, radius=0.5, std=0.0,
+    weights=[0.50, 0.20, 0.15, 0.10, 0.05], device=device,
+)
 
 
-def pentagon(n):
-    return points[torch.multinomial(probabilities, n, replacement=True)]
+class TimeFeatures(nn.Module):
+    def forward(self, t):
+        w = math.pi * t
+        return torch.stack([t, w.sin(), w.cos(), (2 * w).sin(), (2 * w).cos()], dim=1)
 
 
-class MLP(nn.Module):
-    def __init__(self, max_time, hidden=128):
-        super().__init__()
-        self.max_time = max_time
-        self.net = nn.Sequential(
-            nn.Linear(7, hidden),
-            nn.SiLU(),
-            nn.Linear(hidden, hidden),
-            nn.SiLU(),
-            nn.Linear(hidden, hidden),
-            nn.SiLU(),
-            nn.Linear(hidden, 2),
-        )
-
-    def forward(self, x, t=None):
-        t = x.new_zeros(x.shape[0]) if t is None else t.clamp(max=self.max_time)
-        w = math.pi * t[:, None]
-        return self.net(
-            torch.cat(
-                [x, t[:, None], w.sin(), w.cos(), (2 * w).sin(), (2 * w).cos()], dim=1
-            )
-        )
-
-
-def train(max_time):
+def train(**time_options):
     torch.manual_seed(0)
-    model = MLP(max_time).to(device)
+    model = MLP(
+        in_dim=2, hidden_dim=128, depth=3, conditioning="concat",
+        cond_dim=5, t_embedder=TimeFeatures(), **time_options,
+    ).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
     path = LinearInterpolant()
     loss_fn = MixedFieldMatchingLoss(
         ct_threshold=THRESHOLD, endpoint_penalty="in_batch", n_clean=N_CLEAN
     )
     for _ in range(N_STEPS):
-        x1 = pentagon(BATCH_SIZE)
+        x1 = data.sample(BATCH_SIZE)
         t = loss_fn.sample_times(BATCH_SIZE, device=device)
         x_t, u_t = path(torch.randn_like(x1), x1, t)
         loss = loss_fn(model(x_t, t), u_t, t)
@@ -97,18 +81,8 @@ def train(max_time):
     return model
 
 
-def scores(x):
-    """Total variation distance of the mode proportions and RMS distance to the nearest point."""
-    distance, nearest = torch.cdist(x, points).min(dim=1)
-    proportions = torch.bincount(nearest, minlength=5) / len(x)
-    return (
-        0.5 * (proportions - probabilities).abs().sum().item(),
-        distance.square().mean().sqrt().item(),
-    )
-
-
-mixed_field = train(THRESHOLD)
-equilibrium = train(0.0)
+mixed_field = train(max_time=THRESHOLD)
+equilibrium = train(time_invariant=True)
 
 torch.manual_seed(1)
 x0 = torch.randn(N_SAMPLES, 2, device=device)
@@ -126,5 +100,6 @@ samples = {
     )(equilibrium, x0, n_steps=N_REFINEMENT_STEPS),
 }
 for name, x in samples.items():
-    tv, rms = scores(x)
+    shares, rms = data.mode_statistics(x)
+    tv = 0.5 * (shares - data.weights).abs().sum()
     print(f"{name:>20}: total variation {tv:.4f}, RMS distance {rms:.4f}")

@@ -30,21 +30,16 @@ N_GEN = 128 if SMOKE else 2000
 BATCH_SIZE = 256
 
 
-def median_dist(samples, data):
-    """Median distance from each sample to the nearest data point."""
-    return torch.cdist(samples, data).min(dim=1).values.median().item()
-
-
 torch.manual_seed(0)
 device = "cuda" if torch.cuda.is_available() else "cpu"
-data = TwoMoonsDataset(n_samples=4000, noise=0.05, seed=0, device=device).get_data()
+data = TwoMoonsDataset(n_samples=4000, noise=0.05, seed=0, device=device)
 model = MLP(in_dim=2, prediction_type="average_velocity").to(device)
 path = LinearInterpolant()
 loss_fn = MeanFlowLoss()
 optimizer = torch.optim.Adam(model.parameters(), lr=1e-3, betas=(0.9, 0.95))
 
 for _ in range(N_STEPS):
-    x1 = data[torch.randint(len(data), (BATCH_SIZE,), device=device)]
+    x1 = data.get_batch(BATCH_SIZE)
     s, t = sample_time_pairs(BATCH_SIZE, device=device)
     x_s, v = path(torch.randn_like(x1), x1, s)
     u, du_ds = average_velocity_jvp(model, x_s, s, t, v)
@@ -58,4 +53,4 @@ x0 = torch.randn(N_GEN, 2, device=device)
 sampler = FlowMapSampler(prediction_type="average_velocity")
 for n_steps in (1, 2, 4):
     samples = sampler(model, x0, n_steps=n_steps)
-    print(f"{n_steps:3d} steps: median dist to data {median_dist(samples, data):.3f}")
+    print(f"{n_steps:3d} steps: median dist to data {data.nearest_distances(samples).median():.3f}")
