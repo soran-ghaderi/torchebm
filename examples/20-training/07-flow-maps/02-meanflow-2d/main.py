@@ -20,7 +20,7 @@ import torch
 from torchebm.datasets import TwoMoonsDataset
 from torchebm.interpolants import LinearInterpolant
 from torchebm.losses import MeanFlowLoss
-from torchebm.models import TimeConditionedMLP
+from torchebm.models import MLP
 from torchebm.samplers import FlowMapSampler
 from torchebm.utils import average_velocity_jvp, sample_time_pairs
 
@@ -38,7 +38,7 @@ def median_dist(samples, data):
 torch.manual_seed(0)
 device = "cuda" if torch.cuda.is_available() else "cpu"
 data = TwoMoonsDataset(n_samples=4000, noise=0.05, seed=0, device=device).get_data()
-model = TimeConditionedMLP(in_dim=2, prediction_type="average_velocity").to(device)
+model = MLP(in_dim=2, prediction_type="average_velocity").to(device)
 path = LinearInterpolant()
 loss_fn = MeanFlowLoss()
 optimizer = torch.optim.Adam(model.parameters(), lr=1e-3, betas=(0.9, 0.95))

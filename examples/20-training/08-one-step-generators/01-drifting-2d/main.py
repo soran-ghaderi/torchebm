@@ -23,9 +23,9 @@ the data.
 import os
 
 import torch
-from torch import nn
 
 from torchebm.losses import DriftingLoss
+from torchebm.models import MLP
 
 SMOKE = os.getenv("TORCHEBM_SMOKE") == "1"
 N_STEPS = 20 if SMOKE else 2000
@@ -46,24 +46,7 @@ def checkerboard(n):
     return x + 0.05 * torch.randn(n, 2, device=device)
 
 
-class MLP(nn.Module):
-    def __init__(self, in_dim=NOISE_DIM, hidden=256, out_dim=2):
-        super().__init__()
-        self.net = nn.Sequential(
-            nn.Linear(in_dim, hidden),
-            nn.SiLU(),
-            nn.Linear(hidden, hidden),
-            nn.SiLU(),
-            nn.Linear(hidden, hidden),
-            nn.SiLU(),
-            nn.Linear(hidden, out_dim),
-        )
-
-    def forward(self, z):
-        return self.net(z)
-
-
-model = MLP().to(device)
+model = MLP(in_dim=NOISE_DIM, out_dim=2, conditioning=None).to(device)
 loss_fn = DriftingLoss()
 optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
 

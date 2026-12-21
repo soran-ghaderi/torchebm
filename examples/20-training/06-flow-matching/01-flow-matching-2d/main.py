@@ -10,7 +10,7 @@ The interpolant builds (x_t, u_t) in the loop, the loss compares the model
 output with u_t. Sampling integrates the learned velocity forward from noise
 with FlowSampler (the field points noise -> data).
 
-The model is TimeConditionedMLP, which carries DiT's adaLN-Zero conditioning
+The model is MLP, which carries DiT's adaLN-Zero conditioning
 on a vector stream by default; conditioning="concat" concatenates x with the
 timestep embedding instead. Both train here for comparison.
 """
@@ -22,7 +22,7 @@ import torch
 from torchebm.datasets import TwoMoonsDataset
 from torchebm.interpolants import LinearInterpolant
 from torchebm.losses import FlowMatchingLoss
-from torchebm.models import TimeConditionedMLP
+from torchebm.models import MLP
 from torchebm.samplers import FlowSampler
 
 SMOKE = os.getenv("TORCHEBM_SMOKE") == "1"
@@ -34,7 +34,7 @@ def train(conditioning):
     """Train a velocity field on two-moons with the given conditioning mode."""
     torch.manual_seed(0)
     data = TwoMoonsDataset(n_samples=4000, noise=0.05, seed=0).get_data()
-    model = TimeConditionedMLP(in_dim=2, conditioning=conditioning)
+    model = MLP(in_dim=2, conditioning=conditioning)
     path = LinearInterpolant()
     loss_fn = FlowMatchingLoss()
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)

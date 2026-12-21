@@ -9,10 +9,10 @@ and diverse sampling with the repulsive interaction energy W, which spreads 64
 chains started from one data point along the manifold (the mechanism of the
 paper's inverse design experiment). Run plot.py afterwards for the figures.
 
-Training calls the model for (V(x), -grad V(x)) at once; afterwards it
-switches to its energy view, which the samplers differentiate, the Hessian
-diagnostics read directly and InteractionModel wraps. Generation integrates
-one SDE over t from 0 to 1, started from the source distribution.
+The same scalar potential supplies the training score, the sampling drift,
+the Hessian diagnostics and the energy wrapped by RepulsiveInteraction.
+Generation integrates one SDE over t from 0 to 1, starting from the source
+distribution.
 
 A GPU is recommended (about 8 minutes; CPU is much slower).
 """
@@ -21,30 +21,15 @@ import math
 import os
 
 import torch
-from torch import nn
 from torch.func import hessian, vmap
 
-from torchebm.core import BaseModel, TemperatureScheduler
+from torchebm.core import TemperatureScheduler
 from torchebm.couplings import SinkhornCoupling
 from torchebm.datasets import GaussianMixtureDataset, TwoMoonsDataset
 from torchebm.interpolants import LinearInterpolant
 from torchebm.losses import EnergyMatchingLoss
-from torchebm.models import InteractionModel
+from torchebm.models import MLP, RepulsiveInteraction, energy_gradient
 from torchebm.samplers import LangevinDynamics
-
-
-class MLP(BaseModel):
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        self.net = nn.Sequential(
-            nn.Linear(2, 256), nn.SiLU(),
-            nn.Linear(256, 256), nn.SiLU(),
-            nn.Linear(256, 256), nn.SiLU(),
-            nn.Linear(256, 1),
-        )
-
-    def forward(self, x):
-        return self.net(x).squeeze(-1)
 
 
 def progress(label, step, total, loss):
@@ -84,7 +69,7 @@ source = GaussianMixtureDataset(
 ).get_data()
 target = TwoMoonsDataset(n_samples=8000, noise=0.05, seed=1, device=device).get_data()
 
-model = MLP(prediction_type=("energy", "score")).to(device)
+model = MLP(in_dim=2, conditioning=None, prediction_type="energy").to(device)
 coupling = SinkhornCoupling(reg=0.01)
 path = LinearInterpolant()
 loss_fn = EnergyMatchingLoss(lambda_cd=2.0, cd_trim_fraction=0.0, cd_clamp=None)
@@ -109,7 +94,8 @@ def compute_loss(x1, x0, contrastive):
     t = torch.rand(len(x1), device=device)
     x_t, u_t = path(x0, x1, t)
     x_t = x_t + 0.1 * torch.randn_like(x_t)
-    _, score = model(x_t)
+    x_t.requires_grad_()
+    score = -energy_gradient(model(x_t), x_t, create_graph=True)
     if not contrastive:
         return loss_fn(score, u_t, t)
     half = len(x1) // 2
@@ -117,9 +103,7 @@ def compute_loss(x1, x0, contrastive):
         langevin_sweep(model, x0[:half], n_steps=LANGEVIN_STEPS),
         langevin_hold(model, x1[half:], n_steps=LANGEVIN_STEPS),
     ])
-    energy_pos, _ = model(x1)
-    energy_neg, _ = model(negatives)
-    return loss_fn(score, u_t, t, energy_pos, energy_neg)
+    return loss_fn(score, u_t, t, model(x1), model(negatives))
 
 
 for step in range(FLOW_STEPS):
@@ -138,7 +122,6 @@ for step in range(JOINT_STEPS):
     optimizer.step()
     progress("phase 2 (EM)     ", step, JOINT_STEPS, loss)
 
-model.prediction_type = "energy"
 
 temperature = TemperatureScheduler(
     epsilon_max=EPS_MAX, tau_star=TAU_STAR, n_steps=SWEEP_STEPS, t_end=1.0
@@ -181,7 +164,7 @@ print(
 
 x_seed = target[:1].expand(64, -1).contiguous()
 samples_plain = langevin_hold(model, x_seed, n_steps=SWEEP_STEPS)
-interaction_model = InteractionModel(model, sigma_w=4.0, strength=0.15)
+interaction_model = RepulsiveInteraction(model, sigma_w=4.0, strength=0.15)
 samples_repulsive = langevin_hold(interaction_model, x_seed, n_steps=SWEEP_STEPS)
 
 

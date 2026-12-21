@@ -11,15 +11,14 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap
 import torch
-from torch import nn
 from torch.func import hessian, vmap
 
-from torchebm.core import BaseModel, TemperatureScheduler
+from torchebm.core import TemperatureScheduler
 from torchebm.datasets import GaussianMixtureDataset, TwoMoonsDataset
 from torchebm.couplings import SinkhornCoupling
 from torchebm.interpolants import LinearInterpolant
 from torchebm.losses import EnergyMatchingLoss
-from torchebm.models import InteractionModel
+from torchebm.models import MLP, RepulsiveInteraction, energy_gradient
 from torchebm.samplers import LangevinDynamics
 
 SURFACE, INK, INK2, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#e1e0d9"
@@ -35,20 +34,6 @@ plt.rcParams.update({
     "axes.titlesize": 10, "axes.titleweight": "semibold", "axes.titlecolor": INK,
     "legend.frameon": False,
 })
-
-
-class MLP(BaseModel):
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        self.net = nn.Sequential(
-            nn.Linear(2, 256), nn.SiLU(),
-            nn.Linear(256, 256), nn.SiLU(),
-            nn.Linear(256, 256), nn.SiLU(),
-            nn.Linear(256, 1),
-        )
-
-    def forward(self, x):
-        return self.net(x).squeeze(-1)
 
 
 def progress(label, step, total, loss):
@@ -71,7 +56,7 @@ source = GaussianMixtureDataset(
 ).get_data()
 target = TwoMoonsDataset(n_samples=8000, noise=0.05, seed=1, device=device).get_data()
 
-model = MLP(prediction_type=("energy", "score")).to(device)
+model = MLP(in_dim=2, conditioning=None, prediction_type="energy").to(device)
 coupling = SinkhornCoupling(reg=0.01)
 path = LinearInterpolant()
 loss_fn = EnergyMatchingLoss(lambda_cd=2.0, cd_trim_fraction=0.0, cd_clamp=None)
@@ -88,7 +73,8 @@ def compute_loss(x1, x0, contrastive):
     t = torch.rand(len(x1), device=device)
     x_t, u_t = path(x0, x1, t)
     x_t = x_t + 0.1 * torch.randn_like(x_t)
-    _, score = model(x_t)
+    x_t.requires_grad_()
+    score = -energy_gradient(model(x_t), x_t, create_graph=True)
     if not contrastive:
         return loss_fn(score, u_t, t)
     half = len(x1) // 2
@@ -96,9 +82,7 @@ def compute_loss(x1, x0, contrastive):
         langevin_sweep(model, x0[:half], n_steps=200),
         langevin_hold(model, x1[half:], n_steps=200),
     ])
-    energy_pos, _ = model(x1)
-    energy_neg, _ = model(negatives)
-    return loss_fn(score, u_t, t, energy_pos, energy_neg)
+    return loss_fn(score, u_t, t, model(x1), model(negatives))
 
 
 for phase, n_steps in ((1, 20000), (2, 2000)):
@@ -111,7 +95,6 @@ for phase, n_steps in ((1, 20000), (2, 2000)):
         optimizer.step()
         progress(f"phase {phase}", step, n_steps, loss)
 
-model.prediction_type = "energy"
 
 temperature = TemperatureScheduler(epsilon_max=0.15, tau_star=0.8, n_steps=200, t_end=1.0)
 sampler = LangevinDynamics(step_size=0.01, noise_scale=temperature)
@@ -223,7 +206,7 @@ fig.savefig(assets / "lid.png", bbox_inches="tight")
 
 x_seed = target[:1].expand(64, -1).contiguous()
 samples_plain = langevin_hold(model, x_seed, n_steps=200)
-interaction_model = InteractionModel(model, sigma_w=4.0, strength=0.15)
+interaction_model = RepulsiveInteraction(model, sigma_w=4.0, strength=0.15)
 samples_repulsive = langevin_hold(interaction_model, x_seed, n_steps=200)
 fig, axes = plt.subplots(1, 2, figsize=(9, 3.8), dpi=130)
 for ax, pts, title in (

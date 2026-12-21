@@ -28,9 +28,9 @@ import math
 import os
 
 import torch
-from torch import nn
 
 from torchebm.losses import DriftingLoss, WFlowLoss
+from torchebm.models import MLP
 
 SMOKE = os.getenv("TORCHEBM_SMOKE") == "1"
 N_STEPS = 20 if SMOKE else 20000
@@ -55,23 +55,6 @@ def mixture(n):
     return modes[torch.multinomial(weights, n, replacement=True)] + 0.05 * torch.randn(n, 2, device=device)
 
 
-class MLP(nn.Module):
-    def __init__(self, in_dim=NOISE_DIM, hidden=256, out_dim=2):
-        super().__init__()
-        self.net = nn.Sequential(
-            nn.Linear(in_dim, hidden),
-            nn.SiLU(),
-            nn.Linear(hidden, hidden),
-            nn.SiLU(),
-            nn.Linear(hidden, hidden),
-            nn.SiLU(),
-            nn.Linear(hidden, out_dim),
-        )
-
-    def forward(self, z):
-        return self.net(z)
-
-
 def generate(model, n):
     return model(torch.randn(n, NOISE_DIM, device=device))
 
@@ -92,7 +75,7 @@ def drifting_step(model, x, positive):
 
 def train(loss_step):
     torch.manual_seed(0)
-    model = MLP().to(device)
+    model = MLP(in_dim=NOISE_DIM, out_dim=2, conditioning=None).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=2e-4, betas=(0.9, 0.95), weight_decay=0.0)
     for _ in range(N_STEPS):
         x = generate(model, BATCH_SIZE).unflatten(0, (-1, GROUP_SIZE))

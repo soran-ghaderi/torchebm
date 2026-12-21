@@ -30,7 +30,7 @@ import torch
 
 from torchebm.interpolants import LinearInterpolant
 from torchebm.losses import MeanFlowLoss
-from torchebm.models import TimeConditionedMLP
+from torchebm.models import MLP
 from torchebm.samplers import FlowMapSampler
 from torchebm.utils import average_velocity_jvp, sample_guidance, sample_time_pairs
 
@@ -45,7 +45,7 @@ torch.manual_seed(0)
 device = "cuda" if torch.cuda.is_available() else "cpu"
 angles = 2 * math.pi * torch.arange(N_CLASSES, device=device) / N_CLASSES
 centers = torch.stack([angles.cos(), angles.sin()], dim=1)
-model = TimeConditionedMLP(
+model = MLP(
     in_dim=2,
     num_classes=N_CLASSES,
     guidance_conditioning="scale_and_interval",

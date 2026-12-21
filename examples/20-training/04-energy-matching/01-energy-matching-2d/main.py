@@ -7,9 +7,8 @@ negatives, which concentrates exp(-V/eps_max) near the data. Generation
 integrates one SDE: deterministic transport below tau*, then Langevin dynamics
 with the temperature rising to eps_max.
 
-The loop is the standard one: couple, interpolate, call the model, loss. The
-model returns (V(x), -grad V(x)) from one call, so the flow term, the energies
-of the contrastive term and the samplers all read the same network.
+The flow term uses -grad V, while the contrastive term uses the scalar
+energy V directly. The samplers differentiate V when they need the score.
 SinkhornCoupling(reg=0.01) pairs each batch; ExactOTCoupling solves the exact
 assignment at a higher cost per step. The negatives come half from
 noise, chains following the temperature schedule eps(t), and half from data,
@@ -28,28 +27,14 @@ import math
 import os
 
 import torch
-from torch import nn
 
-from torchebm.core import BaseModel, TemperatureScheduler
+from torchebm.core import TemperatureScheduler
 from torchebm.couplings import SinkhornCoupling
 from torchebm.datasets import TwoMoonsDataset
 from torchebm.interpolants import LinearInterpolant
 from torchebm.losses import EnergyMatchingLoss
+from torchebm.models import MLP, energy_gradient
 from torchebm.samplers import LangevinDynamics
-
-
-class MLP(BaseModel):
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        self.net = nn.Sequential(
-            nn.Linear(2, 256), nn.SiLU(),
-            nn.Linear(256, 256), nn.SiLU(),
-            nn.Linear(256, 256), nn.SiLU(),
-            nn.Linear(256, 1),
-        )
-
-    def forward(self, x):
-        return self.net(x).squeeze(-1)
 
 
 def progress(label, step, total, loss):
@@ -73,7 +58,7 @@ EPS_MAX, TAU_STAR, DT = 0.15, 0.8, 0.01
 device = "cuda" if torch.cuda.is_available() else "cpu"
 data = TwoMoonsDataset(n_samples=8000, noise=0.05, seed=0, device=device).get_data()
 
-model = MLP(prediction_type=("energy", "score")).to(device)
+model = MLP(in_dim=2, conditioning=None, prediction_type="energy").to(device)
 coupling = SinkhornCoupling(reg=0.01)
 path = LinearInterpolant()
 loss_fn = EnergyMatchingLoss(lambda_cd=2.0, cd_trim_fraction=0.0, cd_clamp=None)
@@ -92,7 +77,8 @@ def compute_loss(x1, contrastive):
     t = torch.rand(len(x1), device=device)
     x_t, u_t = path(x0, x1, t)
     x_t = x_t + 0.1 * torch.randn_like(x_t)
-    _, score = model(x_t)
+    x_t.requires_grad_()
+    score = -energy_gradient(model(x_t), x_t, create_graph=True)
     if not contrastive:
         return loss_fn(score, u_t, t)
     half = len(x1) // 2
@@ -100,9 +86,7 @@ def compute_loss(x1, contrastive):
         langevin_sweep(model, x0[:half], n_steps=LANGEVIN_STEPS),
         langevin_hold(model, x1[half:], n_steps=LANGEVIN_STEPS),
     ])
-    energy_pos, _ = model(x1)
-    energy_neg, _ = model(negatives)
-    return loss_fn(score, u_t, t, energy_pos, energy_neg)
+    return loss_fn(score, u_t, t, model(x1), model(negatives))
 
 
 for phase, n_steps in ((1, FLOW_STEPS), (2, JOINT_STEPS)):

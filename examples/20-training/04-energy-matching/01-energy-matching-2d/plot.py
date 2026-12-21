@@ -6,33 +6,19 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap
 import torch
-from torch import nn
 
-from torchebm.core import BaseModel, TemperatureScheduler
+from torchebm.core import TemperatureScheduler
 from torchebm.datasets import TwoMoonsDataset
 from torchebm.couplings import SinkhornCoupling
 from torchebm.interpolants import LinearInterpolant
 from torchebm.losses import EnergyMatchingLoss
+from torchebm.models import MLP, energy_gradient
 from torchebm.samplers import LangevinDynamics
-
-
-class MLP(BaseModel):
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        self.net = nn.Sequential(
-            nn.Linear(2, 256), nn.SiLU(),
-            nn.Linear(256, 256), nn.SiLU(),
-            nn.Linear(256, 256), nn.SiLU(),
-            nn.Linear(256, 1),
-        )
-
-    def forward(self, x):
-        return self.net(x).squeeze(-1)
 
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 data = TwoMoonsDataset(n_samples=8000, noise=0.05, seed=0, device=device).get_data()
-model = MLP(prediction_type=("energy", "score")).to(device)
+model = MLP(in_dim=2, conditioning=None, prediction_type="energy").to(device)
 coupling = SinkhornCoupling(reg=0.01)
 path = LinearInterpolant()
 loss_fn = EnergyMatchingLoss(lambda_cd=2.0, cd_trim_fraction=0.0, cd_clamp=None)
@@ -49,7 +35,8 @@ def compute_loss(x1, contrastive):
     t = torch.rand(len(x1), device=device)
     x_t, u_t = path(x0, x1, t)
     x_t = x_t + 0.1 * torch.randn_like(x_t)
-    _, score = model(x_t)
+    x_t.requires_grad_()
+    score = -energy_gradient(model(x_t), x_t, create_graph=True)
     if not contrastive:
         return loss_fn(score, u_t, t)
     half = len(x1) // 2
@@ -57,9 +44,7 @@ def compute_loss(x1, contrastive):
         langevin_sweep(model, x0[:half], n_steps=200),
         langevin_hold(model, x1[half:], n_steps=200),
     ])
-    energy_pos, _ = model(x1)
-    energy_neg, _ = model(negatives)
-    return loss_fn(score, u_t, t, energy_pos, energy_neg)
+    return loss_fn(score, u_t, t, model(x1), model(negatives))
 
 
 for step in range(22000):
@@ -71,7 +56,6 @@ for step in range(22000):
     if step % 4000 == 0:
         print(f"step {step:5d}  loss {loss.item():.4f}")
 
-model.prediction_type = "energy"
 temperature = TemperatureScheduler(epsilon_max=0.15, tau_star=0.8, n_steps=200, t_end=1.0)
 sampler = LangevinDynamics(step_size=0.01, noise_scale=temperature)
 samples = sampler(model, torch.randn(3000, 2, device=device), n_steps=200)

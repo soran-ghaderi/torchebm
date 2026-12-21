@@ -9,9 +9,9 @@ zero score on the ring, a strong pull outside.
 """
 
 import torch
-from torch import nn
 
 from torchebm.core import BaseModel, GaussianModel
+from torchebm.models import MLP, energy_gradient
 
 
 class RingEnergy(BaseModel):
@@ -23,27 +23,18 @@ class RingEnergy(BaseModel):
         return (x.norm(dim=-1) - self.radius) ** 2 / (2 * self.width**2)
 
 
-class MLP(BaseModel):
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        self.net = nn.Sequential(
-            nn.Linear(2, 64), nn.SiLU(),
-            nn.Linear(64, 1),
-        )
-
-    def forward(self, x):
-        return self.net(x).squeeze(-1)
-
-
 points = torch.tensor([[2.0, 0.0], [0.0, 0.0], [3.0, 0.0]])
 
-for name, model in {
-    "ring": RingEnergy(prediction_type=("energy", "score")),
-    "gaussian": GaussianModel(
-        mean=torch.zeros(2), cov=torch.eye(2), prediction_type=("energy", "score")
-    ),
-    "mlp (untrained)": MLP(prediction_type=("energy", "score")),
+network = MLP(in_dim=2, hidden_dim=64, depth=1, conditioning=None, prediction_type="energy")
+energy = network(points.requires_grad_())
+score = -energy_gradient(energy, points)
+
+ring = RingEnergy(prediction_type=("energy", "score"))
+gaussian = GaussianModel(mean=torch.zeros(2), cov=torch.eye(2), prediction_type=("energy", "score"))
+for name, (energy, score) in {
+    "mlp (untrained)": (energy, score),
+    "ring": ring(points),
+    "gaussian": gaussian(points),
 }.items():
-    energy, score = model(points)
     print(f"{name:16s} E = {[round(e, 2) for e in energy.tolist()]}"
           f"   |score| = {[round(s, 2) for s in score.norm(dim=1).tolist()]}")

@@ -20,7 +20,7 @@ from torch.optim.swa_utils import AveragedModel, get_ema_multi_avg_fn
 from torchebm.datasets import TwoMoonsDataset
 from torchebm.interpolants import LinearInterpolant
 from torchebm.losses import FlowMatchingLoss, ShortcutLoss
-from torchebm.models import TimeConditionedMLP
+from torchebm.models import MLP
 from torchebm.samplers import FlowMapSampler
 
 SMOKE = os.getenv("TORCHEBM_SMOKE") == "1"
@@ -38,7 +38,7 @@ def median_dist(samples, data):
 
 torch.manual_seed(0)
 data = TwoMoonsDataset(n_samples=4000, noise=0.05, seed=0).get_data()
-model = TimeConditionedMLP(in_dim=2, prediction_type="average_velocity")
+model = MLP(in_dim=2, prediction_type="average_velocity")
 ema = AveragedModel(model, multi_avg_fn=get_ema_multi_avg_fn(0.999))
 path = LinearInterpolant()
 loss_fn = ShortcutLoss(target_clip=4.0, reduction="none")
