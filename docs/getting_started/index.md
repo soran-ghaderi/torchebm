@@ -1,16 +1,14 @@
 ---
 title: Getting Started
-description: Install TorchEBM and run your first sampler, your first trained energy, and your first generative flow.
+description: Train a generative model on Two Moons and generate new samples from noise with TorchEBM.
 icon: material/rocket-launch-outline
 ---
 
 # Getting Started
 
-TorchEBM provides composable PyTorch primitives for generative models that
-learn dynamics on data space, from energy-based models to diffusion, flow
-matching, and equilibrium and energy matching: energies and fields, samplers,
-losses, interpolants, couplings, integrators, and schedulers. This page takes you from installation to the core workflows the
-library is built around.
+Train a neural network on [Two Moons](../examples/00-foundations/02-datasets/index.md)
+and generate new points from random noise. Start with flow matching, then
+try a different objective on the same dataset.
 
 ## Installation
 
@@ -19,63 +17,96 @@ pip install torchebm
 ```
 
 The only dependency is PyTorch (`torch>=2.10`). A CUDA-enabled PyTorch build
-is recommended for training; every snippet below also runs on CPU.
+is optional. The training and sampling code runs on CPU.
 
-## Sample from an energy
+## Train a generative flow
 
-An energy \(E(x)\) defines a density \(p(x) \propto e^{-E(x)}\). Samplers draw
-from it using only the energy's gradient, here with Langevin dynamics. The
-model is an argument of the call, as the function is for `torchdiffeq`:
+The data form two curved bands. The network learns how to move a point at
+time `t` from Gaussian noise toward those bands. At training time,
+`LinearInterpolant` gives us a point on a straight line from noise to data
+and the velocity along that line.
 
-```python
+```python title="train_flow.py"
 import torch
-from torchebm.core import GaussianModel
-from torchebm.samplers import LangevinDynamics
+from torchebm.datasets import TwoMoonsDataset
+from torchebm.interpolants import LinearInterpolant
+from torchebm.losses import FlowMatchingLoss
+from torchebm.models import MLP
+from torchebm.samplers import FlowSampler
 
-model = GaussianModel(mean=torch.zeros(2), cov=torch.tensor([[1.0, 0.8], [0.8, 1.0]]))
-sampler = LangevinDynamics(step_size=0.02, noise_scale=1.0)
+torch.manual_seed(0)
+device = "cuda" if torch.cuda.is_available() else "cpu"
+data = TwoMoonsDataset(n_samples=4000, noise=0.05, seed=0, device=device)
+model = MLP(in_dim=2, hidden_dim=64, depth=2).to(device)
+path = LinearInterpolant()
+loss_fn = FlowMatchingLoss()
+optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
 
-samples = sampler(model, torch.randn(2000, 2), n_steps=500)
-print(torch.cov(samples.T))
+for step in range(3000):
+    x1 = data.get_batch(256)
+    x0 = torch.randn_like(x1)
+    t = torch.rand(len(x1), device=device)
+    x_t, u_t = path(x0, x1, t)
+    loss = loss_fn(model(x_t, t), u_t)
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
 ```
 
-Every sampler is vectorized over chains: the call above runs 2000 independent
-chains as one tensor program and recovers the target covariance. Swap in
-`HamiltonianMonteCarlo` or change `integrator=` without touching the rest.
+## Generate new samples
+
+Continue in the same script. `FlowSampler` follows the learned velocity
+from fresh noise. It only needs the trained model to generate new points.
+
+```python
+model.eval()
+noise = torch.randn(2000, 2, device=device)
+samples = FlowSampler(integrator="heun")(model, noise, n_steps=50)
+
+# Compare how far noise and generated points are from the nearest training point.
+for name, points in [("noise", noise), ("samples", samples)]:
+    distance = data.nearest_distances(points)
+    print(name, distance.median().item())
+```
+
+On a CUDA run with the seed above, the median distance fell from **0.315**
+for noise to **0.012** for generated points. Plot the samples to check that
+the model covers both moons.
+
+??? example "Plot the data and generated samples with Matplotlib"
+
+    ```python
+    import matplotlib.pyplot as plt
+
+    fig, axes = plt.subplots(1, 3, figsize=(10, 3), sharex=True, sharey=True)
+    for ax, points, title in zip(axes, [noise, samples, data.get_data()], ["Noise", "Generated", "Data"]):
+        ax.scatter(*points.detach().cpu().T, s=1, alpha=0.5)
+        ax.set(title=title, aspect="equal")
+    plt.show()
+    ```
 
 ## Train an energy from data
 
-Any differentiable module mapping `(N, d)` to `(N,)` is a valid energy. Train
-it with contrastive divergence: the sampler draws negatives from the current
-model and the loss compares the energies of data and negatives:
+Set `prediction_type="energy"` to predict one scalar per point. The Langevin
+sampler differentiates the energy to draw negative samples. Contrastive
+divergence lowers the energy of training points and raises it for the negatives.
 
 ```python
 import torch
-from torch import nn
-from torchebm.core import BaseModel
 from torchebm.datasets import TwoMoonsDataset
 from torchebm.losses import ContrastiveDivergenceLoss
+from torchebm.models import MLP
 from torchebm.samplers import LangevinDynamics
 
-class MLP(BaseModel):
-    def __init__(self):
-        super().__init__()
-        self.net = nn.Sequential(
-            nn.Linear(2, 128), nn.SiLU(),
-            nn.Linear(128, 128), nn.SiLU(),
-            nn.Linear(128, 1),
-        )
-    def forward(self, x):
-        return self.net(x).squeeze(-1)
-
-data = TwoMoonsDataset(n_samples=3000, noise=0.05, seed=0).get_data()
-model = MLP()
+device = "cuda" if torch.cuda.is_available() else "cpu"
+data = TwoMoonsDataset(n_samples=3000, noise=0.05, seed=0, device=device)
+model = MLP(in_dim=2, hidden_dim=128, depth=2, conditioning=None, prediction_type="energy").to(device)
 sampler = LangevinDynamics(step_size=0.1, noise_scale=1.0)
 loss_fn = ContrastiveDivergenceLoss()
 optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
 
 for step in range(1000):
-    batch = data[torch.randint(len(data), (256,))]
+    batch = data.get_batch(256)
     negatives = sampler(model, batch, n_steps=10)
     loss = loss_fn(model(batch), model(negatives))
     optimizer.zero_grad()
@@ -83,59 +114,9 @@ for step in range(1000):
     optimizer.step()
 ```
 
-## Train a generative flow
-
-The same library expresses continuous-time generation. Equilibrium matching
-regresses a time-invariant field onto the velocity of the interpolant path,
-and `FlowSampler` integrates it from noise:
-
-```python
-import torch
-from torch import nn
-from torchebm.datasets import TwoMoonsDataset
-from torchebm.interpolants import LinearInterpolant
-from torchebm.losses import EquilibriumMatchingLoss
-from torchebm.samplers import FlowSampler
-
-class MLP(nn.Module):
-    def __init__(self):
-        super().__init__()
-        self.net = nn.Sequential(
-            nn.Linear(2, 256), nn.SiLU(),
-            nn.Linear(256, 256), nn.SiLU(),
-            nn.Linear(256, 2),
-        )
-    def forward(self, x, t=None, **kwargs):
-        return self.net(x)
-
-data = TwoMoonsDataset(n_samples=4000, noise=0.05, seed=0).get_data()
-model = MLP()
-path = LinearInterpolant()
-loss_fn = EquilibriumMatchingLoss()
-optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
-
-for step in range(3000):
-    x1 = data[torch.randint(len(data), (256,))]
-    x0 = torch.randn_like(x1)
-    t = torch.rand(len(x1))
-    x_t, u_t = path(x0, x1, t)
-    loss = loss_fn(model(x_t), u_t, t)
-    optimizer.zero_grad()
-    loss.backward()
-    optimizer.step()
-
-sampler = FlowSampler(integrator="euler")
-samples = sampler(model, torch.randn(4000, 2), n_steps=100)
-```
-
-Each piece is chosen independently: the interpolant selects the probability
-path, the integrator string selects the numerics, and a coupling called before
-the interpolant selects how noise is paired with data.
-
 ## Where to go next
 
-- [Concepts](../concepts/index.md): models, losses and samplers, and the design
-  choices of each method.
-- [Examples](../examples/index.md): runnable scripts, from energy landscapes to
-  training on data.
-- [API Reference](../api/index.md): signatures and details for every component.
+- [Compare network architectures](../examples/20-training/06-flow-matching/01-flow-matching-2d.md) for flow matching.
+- [Generate in one or a few steps](../examples/20-training/07-flow-maps/02-meanflow-2d.md) with MeanFlow.
+- [Train with denoising score matching](../examples/20-training/02-score-matching/01-denoising-score-matching.md) on noisy data.
+- [Explore training objectives](../concepts/training.md) or look up a component in the [API reference](../api/index.md).

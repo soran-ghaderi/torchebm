@@ -16,7 +16,7 @@ categories:
   - Tutorials
 ---
 
-# Hamiltonian Mechanics :sparkles:
+# Hamiltonian Mechanics
 
 ![Pendulum phase space diagram](../../assets/images/blog/hamiltonian/non-L-pendulum.png){ width="600" height="337.5" style="display: block; margin: 0 auto"}
 
@@ -33,7 +33,7 @@ is particularly useful for complex systems with many parts, making it easier to 
 <!-- more -->
 
 
-## Mathematical Reformation: From Second-Order to Phase Flow :gear:
+## Mathematical Reformation: From Second-Order to Phase Flow
 
 Newton's \( F = m\ddot{q} \) requires solving second-order differential equations, which become unwieldy for constrained systems or when identifying conserved quantities. 
 
@@ -186,7 +186,7 @@ This transformation is not canonical because it does not preserve the Poisson br
 
 [//]: # (add the representation formula. ex. H = K + U, L = K - U, etc.)
 
-### Hamilton's Equations: The Geometry of Phase Space :gear: 
+### Hamilton's Equations: The Geometry of Phase Space
 
 The phase space is a mathematical space where we can represent the set of possible states of a physical system. For a system with \( n \) degrees of freedom, the phase space is a \( 2n \)-dimensional space, often visualized as a map where each point \( (q, p) \) represents a unique state. The evolution of the system is described by the motion of a point in this space, governed by Hamilton's equations.
 
@@ -376,9 +376,9 @@ which compounds over integration time.
         **Example**: Simulating a harmonic oscillator with FEM shows spiraling/non-closing orbits in phase space, unlike the stable ellipses from Leapfrog Verlet.
 
 To overcome this, we turn to symplectic integrators—methods that respect the underlying geometry of Hamiltonian 
-systems, leading us naturally to the Leapfrog Verlet method, a powerful symplectic alternative. 🚀
+systems, leading us naturally to the Leapfrog Verlet method, a powerful symplectic alternative.
 
-## Symplectic Numerical Integrators :computer: 
+## Symplectic Numerical Integrators
 ### Leapfrog Verlet
 
 For a separable Hamiltonian \( H(q,p) = K(p) + U(q) \), where the corresponding probability distribution is given by:
@@ -659,7 +659,7 @@ EBMs define probability through Hamiltonians:
 p(x) = \frac{1}{Z}e^{-E(x)} \quad \leftrightarrow \quad H(q,p) = E(q) + K(p)
 \]
 
-## :crystal_ball: Potential Research Directions
+## Potential Research Directions
 
 ### Symplecticity in Machine Learning Models
 
@@ -689,7 +689,7 @@ Imagine generator-discriminator dynamics governed by:
 
 The possibilities make phase space feel infinite...
 
-### <span style="color: orangered;">Want to Team Up on This</span> 🤓
+### <span style="color: orangered;">Want to Team Up on This</span>
 If you are an ML researcher and are interested in collaborating on researching EBMs, 
 diffusion- and flow-based models, or have other relevant ideas in mind for generalization over out-of-distribution 
 data (downstream tasks can be anything in from molecular design to robotics motion planning to LLMs), please feel free to reach out!
@@ -707,7 +707,7 @@ To find more about my research interests, check out my
 
 ---
 
-## :books: Useful Links
+## Useful Links
 
 - [An Introduction to Multistep Methods: Leap-frog](https://lemesurierb.people.charleston.edu/numerical-methods-and-analysis-python/main/ODE-IVP-6-multi-step-methods-introduction-python.html)
 - [The beginners guide to Hamiltonian Monte Carlo](https://bayesianbrad.github.io/posts/2019_hmc.html)

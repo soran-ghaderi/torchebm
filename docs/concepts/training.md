@@ -49,19 +49,21 @@ in total.
 
 Score matching fits the score \(-\nabla_x E_\theta\) and needs no model
 samples[^hyvarinen]. The exact objective needs the Hessian trace. Denoising
-score matching[^vincent] matches the score of noise-perturbed data instead
-(the model is built with `prediction_type="score"`, so its call returns
-\(-\nabla_x E\)),
+score matching[^vincent] fits the score on noisy data. Here the network
+outputs an energy and the loss trains through its input gradient.
 
 ```python
 from torchebm.losses import DenoisingScoreMatchingLoss
+from torchebm.models import MLP, energy_gradient
 
-model = MLP(prediction_type="score")
+model = MLP(in_dim=2, conditioning=None, prediction_type="energy")
 noise = torch.randn_like(batch)
-loss = DenoisingScoreMatchingLoss()(model(batch + 0.1 * noise), -noise / 0.1)
+noisy = (batch + 0.1 * noise).requires_grad_()
+score = -energy_gradient(model(noisy), noisy, create_graph=True)
+loss = DenoisingScoreMatchingLoss()(score, -noise / 0.1)
 ```
 
-and sliced score matching estimates the trace with random projections. DSM
+Sliced score matching estimates the trace with random projections. DSM
 over several noise levels is the training objective of score-based generative
 models[^song-ermon].
 
@@ -91,8 +93,8 @@ path velocity scaled by `c(t)`, the truncated decay of the paper, which is
 zero at the data. With the implicit formulation the model is a time-invariant
 velocity field (a model that declares `prediction_type="velocity"`, such as
 `DiT`, needs the same on the gradient samplers). With the explicit formulation
-(EqM-E) the model is an energy called with `prediction_type="score"`, so its
-field is a gradient. Samples come from `FlowSampler` or from
+(EqM-E), the network predicts a scalar energy and its negative input gradient
+gives the field. Samples come from `FlowSampler` or from
 [fixed-point iteration](sampling.md#gradient-descent-and-fixed-point-iteration)
 with `GradientDescentSampler`:
 
@@ -114,26 +116,44 @@ refined samples at the data. `MixedFieldSampler` samples from it.
 
 **Energy matching** (arXiv:2504.10612) trains a single time-invariant energy
 in two phases: OT flow matching on its score, then the same loss plus a
-contrastive term with temperature-scheduled Langevin negatives. The model
-returns its energy and score from one call; the first phase calls
-`loss_fn(score, u_t, t)`, the second adds the energies of data and of the
-Langevin negatives. The coupling pairs the batch in the loop and `weight=`
-takes its per-pair weights. `InteractionModel` adds the paper's pairwise
-repulsive interaction energy for diverse sampling.
+contrastive term with temperature-scheduled Langevin negatives.
+Use `energy_matching_inputs` to compute the
+score and path velocity. For joint training, pass both Langevin samplers
+to add the positive and negative energies. The first sampler starts at
+the source and the second at the data.
 
 ```python
+from torchebm.core import TemperatureScheduler
 from torchebm.couplings import SinkhornCoupling
+from torchebm.interpolants import LinearInterpolant
 from torchebm.losses import EnergyMatchingLoss
+from torchebm.models import MLP
+from torchebm.samplers import LangevinDynamics
+from torchebm.utils import energy_matching_inputs
 
-model = MLP(prediction_type=("energy", "score"))
-loss_fn = EnergyMatchingLoss(lambda_cd=2.0)
-x0, x1 = SinkhornCoupling(reg=0.01)(torch.randn_like(x1), x1)
-x_t, u_t = path(x0, x1, t)
-_, score = model(x_t)
-energy_pos, _ = model(x1)
-energy_neg, _ = model(negatives)
-loss = loss_fn(score, u_t, t, energy_pos, energy_neg)
+model = MLP(in_dim=2, conditioning=None, prediction_type="energy")
+loss_fn = EnergyMatchingLoss(cd_trim_fraction=0.0, cd_clamp=None)
+optimizer = torch.optim.Adam(model.parameters(), lr=1e-4)
+coupling = SinkhornCoupling(reg=0.01)
+path = LinearInterpolant()
+temperature = TemperatureScheduler(epsilon_max=0.15)
+sweep = LangevinDynamics(step_size=0.01, noise_scale=temperature)
+hold = LangevinDynamics(step_size=0.01, noise_scale=0.15**0.5)
+
+for step, x1 in enumerate(batches):
+    pairs = coupling(torch.randn_like(x1), x1)
+    inputs = energy_matching_inputs(
+        model, *pairs, interpolant=path,
+        samplers=(sweep, hold) if step >= 20000 else None,
+    )
+    loss = loss_fn(*inputs, weight=pairs.weights)
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
 ```
+
+For diverse sampling, `RepulsiveInteraction` adds pairwise repulsion to
+the trained energy.
 
 ## Interpolants and couplings
 

@@ -58,7 +58,14 @@ for ODE/SDE generation, and `MixedFieldSampler` for its transport phase.
 `get_integrator("rk4")` constructs one directly. See the
 [sampling examples](../examples/10-sampling/index.md).
 
-## Why do I see deprecation warnings about model-bound losses and samplers?
+## Why do I see deprecation warnings? { #why-do-i-see-deprecation-warnings-about-model-bound-losses-and-samplers }
+
+For the MLP rename, import `MLP` from `torchebm.models`. The previous name
+`TimeConditionedMLP` is an alias for the same class. Existing constructor
+arguments and weights still work. Use `conditioning=None` for a plain MLP.
+
+For pairwise repulsion during sampling, import `RepulsiveInteraction` from
+`torchebm.models`. The old name `InteractionModel` is a deprecated alias.
 
 TorchEBM moved to the standard PyTorch loop: losses take model outputs and
 samplers take the model at call time. The old forms keep working and warn
@@ -91,7 +98,7 @@ descent). Anneal the step size with a scheduler, as in
 
 ## How are the examples kept correct?
 
-Every example outside the Showcase tier is executed by CI as a smoke test
+Every example outside the sampling demos is executed by CI as a smoke test
 (`pytest -m examples tests/examples`) with `TORCHEBM_SMOKE=1` shrinking
 iteration counts. If an API change breaks an example, the build fails.
 

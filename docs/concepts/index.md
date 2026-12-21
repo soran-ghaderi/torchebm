@@ -50,33 +50,26 @@ Wasserstein gradient flow.
 
 ## Models
 
-Any differentiable map from a batch `(N, d)` to energies `(N,)` is a valid
-model. `forward` returns the energy; the call returns what `prediction_type`
-names: the energy (default), the score \(-\nabla_x E\) through autograd, or
-both from one pass. `BaseModel` adds device and dtype handling:
+The same `MLP` can predict a vector field or a scalar energy.
+`prediction_type="energy"` returns one value per sample, shape `(N,)`.
+Setting `out_dim=1` on a vector model keeps the feature axis, shape `(N, 1)`.
 
 ```python
 import torch
-from torch import nn
-from torchebm.core import BaseModel
+from torchebm.models import MLP, energy_gradient
 
-class MLP(BaseModel):
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        self.net = nn.Sequential(
-            nn.Linear(2, 128), nn.SiLU(),
-            nn.Linear(128, 128), nn.SiLU(),
-            nn.Linear(128, 1),
-        )
-    def forward(self, x):
-        return self.net(x).squeeze(-1)
-
-model = MLP(prediction_type=("energy", "score"))
-energy, score = model(torch.randn(64, 2))
+model = MLP(in_dim=2, conditioning=None, prediction_type="energy")
+x = torch.randn(64, 2, requires_grad=True)
+energy = model(x)
+score = -energy_gradient(energy, x, create_graph=True)
 ```
 
-A model declares the output its loss takes; samplers read `prediction_type`
-and differentiate an energy into the score themselves. For image-scale
+Use `create_graph=True` to train through the score. Samplers that consume
+scores differentiate scalar energies automatically. A network with
+`prediction_type="score"` predicts the score directly.
+
+For [custom energies](../examples/00-foundations/01-energy/02-custom-energy.md),
+`BaseModel` can return the energy, its score or both in one call. For image-scale
 conditional models, `torchebm.models` provides `DiT` (size presets `dit_s_2`
 through `dit_xl_8`) and its components.
 

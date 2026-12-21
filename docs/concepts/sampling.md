@@ -1,15 +1,50 @@
 ---
 title: Sampling
-description: From MCMC on a fixed energy to ODE/SDE integration of learned fields, and the integrators they share.
+description: Generate samples from trained flows, diffusion models and neural energy models with TorchEBM.
 icon: material/chart-scatter-plot
 ---
 
 # Sampling
 
-A sampler takes a model and initial states and returns samples. Samplers that
-integrate dynamics share the integrators in `torchebm.integrators`:
+Choose a sampler to match what your network learned. Use `FlowSampler` for
+a velocity or a diffusion score, `FlowMapSampler` for a model trained to
+jump between times, and Langevin dynamics or HMC for a learned energy.
+Samplers that integrate dynamics share the solvers in `torchebm.integrators`.
 
 <!-- torchebm:table samplers -->
+
+## Continuous-time generation
+
+`FlowSampler` integrates a learned field from noise to data. Its two presets
+are `ODESampler()` for `FlowSampler(mode="ode")` and `SDESampler()` for
+`FlowSampler(mode="sde")`. Both accept the same options as their mode.
+
+```python
+from torchebm.samplers import ODESampler, SDESampler
+
+x = torch.randn(4096, 2)
+ode_samples = ODESampler(integrator="heun")(model, x, n_steps=50)
+sde_samples = SDESampler()(model, x, n_steps=250)
+```
+
+On CUDA, the default ODE integrator (`dopri5`) reads the error estimate
+back to the CPU after each attempted step. Fixed-step methods such as
+`heun` and the default SDE integrator (`euler_maruyama`) avoid this
+synchronization. Choose `n_steps` based on the accuracy you need.
+
+`prediction_type` names the network output (`"velocity"`, `"score"` or
+`"epsilon"`), and the interpolant converts it (see
+[Interpolants](training.md#interpolants)). `mode="ode"` (default) integrates
+the probability-flow ODE; `mode="sde"` adds a diffusion term whose form is set
+by `diffusion_form=` and `last_step=`. The call also accepts a custom time
+grid, `t=`, in place of `n_steps`. With a fixed-step integrator it supports
+`return_trajectory`; adaptive integrators (`dopri5`, ...) return the final
+state only. A time-invariant equilibrium-matching model is integrated as a
+velocity, the default `prediction_type`.
+
+`MixedFieldSampler` integrates a mixed-field model up to the threshold \(a\)
+and then iterates its refinement field; `FlowMapSampler` composes one or a few
+steps of a flow map.
 
 ## MCMC on an energy
 
@@ -58,8 +93,8 @@ different time intervals.
 All samplers share four conventions:
 
 - **The model is an argument of the call**, `sampler(model, x, n_steps=...)`,
-  as in `torchdiffeq`, so one sampler works with analytic energies, trained
-  energies and score models (see [Models](index.md#models)).
+  so you can reuse a sampler across trained models and checkpoints
+  (see [Models](index.md#models)).
 - **Chains are the batch dimension.** The rows of `x` are updated in one
   batched operation, so the number of chains is the batch size.
 - **Trajectories are tensors.** `return_trajectory=True` returns the state
@@ -68,7 +103,7 @@ All samplers share four conventions:
   size, a noise scale, a temperature in a loss) accepts a float or a
   `BaseScheduler`, and the component that uses it advances it once per step.
   Annealed Langevin is a scheduled step size or noise scale. A `Schedulable`
-  model such as `InteractionModel` is advanced with the sampler.
+  model such as `RepulsiveInteraction` is advanced with the sampler.
 
 ```python
 from torchebm.core import CosineScheduler
@@ -79,31 +114,6 @@ sampler = LangevinDynamics(
 )
 samples = sampler(model, torch.randn(2000, 2), n_steps=500)
 ```
-
-## Continuous-time generation
-
-`FlowSampler` integrates a learned field from noise to data:
-
-```python
-from torchebm.samplers import FlowSampler
-sampler = FlowSampler(interpolant="linear", prediction_type="velocity",
-                      integrator="heun")
-samples = sampler(model, torch.randn(4096, 2), n_steps=50)
-```
-
-`prediction_type` names the network output (`"velocity"`, `"score"` or
-`"epsilon"`), and the interpolant converts it (see
-[Interpolants](training.md#interpolants)). `mode="ode"` (default) integrates
-the probability-flow ODE; `mode="sde"` adds a diffusion term whose form is set
-by `diffusion_form=` and `last_step=`. The call also accepts a custom time
-grid, `t=`, in place of `n_steps`. With a fixed-step integrator it supports
-`return_trajectory`; adaptive integrators (`dopri5`, ...) return the final
-state only. A time-invariant equilibrium-matching model is integrated as a
-velocity, the default `prediction_type`.
-
-`MixedFieldSampler` integrates a mixed-field model up to the threshold \(a\)
-and then iterates its refinement field; `FlowMapSampler` composes one or a few
-steps of a flow map.
 
 ## Integrators
 
