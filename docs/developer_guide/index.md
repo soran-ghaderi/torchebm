@@ -1,26 +1,16 @@
 ---
 title: Developer Guide
-description: Contributor hub for TorchEBM, from fresh clone to merged PR
+description: Local setup, testing and pull requests
 icon: material/book-open-page-variant
 ---
 
 # Developer Guide
 
-Everything you need to contribute to TorchEBM. This page takes you from a
-fresh clone to a merged pull request; the other three pages cover the code
-itself:
-
-- [Architecture](architecture.md): package layout and how the core abstractions compose.
-- [Code Guidelines](code_guidelines.md): style, API design, performance rules, testing.
-- [Performance and Benchmarking](performance.md): writing fast code, and measuring it.
+[Architecture](architecture.md) · [Code guidelines](code_guidelines.md) · [Benchmarks](performance.md) · [Distributed training](distributed.md)
 
 ## Setup
 
-Requirements: Python 3.9+, Git, a GitHub account.
-
-Fork the repository on GitHub, then clone your fork and install the
-development dependencies; on Windows, activate the environment with
-`.venv\Scripts\activate`:
+Clone your fork with Git and use Python 3.10 or newer.
 
 ```bash
 git clone https://github.com/<your-user>/torchebm.git
@@ -30,13 +20,19 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-For docs work, install the docs extra and start the live preview at
-http://127.0.0.1:8000:
+On Windows, activate the environment with `.venv\Scripts\activate`.
+
+To preview the documentation at http://127.0.0.1:8000, use Python 3.11
+or newer and run these commands from the repository root.
 
 ```bash
 pip install -e ".[docs]"
-mkdocs serve
+python -m scripts.prepare_zensical
+zensical serve
 ```
+
+After editing `docs/` or `examples/`, rerun `python -m scripts.prepare_zensical`
+in a second terminal to refresh the preview.
 
 ## Workflow
 
@@ -75,7 +71,6 @@ TorchEBM uses [Conventional Commits](https://www.conventionalcommits.org/):
 | `docs`     | Documentation only                               |
 | `style`    | Formatting, whitespace, no logic change          |
 | `build`    | Build system, packaging                          |
-| `ci`       | CI configuration                                 |
 | `chore`    | Other maintenance (deps, tooling)                |
 
 **Examples**
@@ -89,11 +84,6 @@ perf(integrators): cache RK buffers on device once per integrate()
 Breaking changes add a `!` after the type and a `BREAKING CHANGE:` footer.
 Keep the summary under 72 chars, imperative mood, no trailing period.
 
-No AI attribution anywhere: no `Co-authored-by` trailers for AI tools, no
-"generated with" footers, no mentions of assistants in commit messages, PR
-titles or PR descriptions. Attribution trailers land in the contributors graph;
-PR text lands in the changelog. Both must name people only.
-
 ## Before opening the PR
 
 - [ ] No earlier open PR targets the same issue
@@ -103,7 +93,6 @@ PR text lands in the changelog. Both must name people only.
 - [ ] If you touched an example: `pytest -m examples tests/examples` passes
 - [ ] If performance-sensitive: benchmarked per [Performance and Benchmarking](performance.md)
 - [ ] Commit messages follow Conventional Commits
-- [ ] No AI attribution in commits, PR title or PR description
 
 The PR description should say **what** changed and **why**, and reference any
 issue it closes (`Closes #123`).

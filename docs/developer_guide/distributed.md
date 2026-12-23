@@ -272,8 +272,8 @@ The shard-inside pattern is framework-agnostic: anything that wraps an
 
 ## Validation status
 
-The distributed test suite (`pytest tests/distributed`) runs 2-process
-gloo/CPU in CI and validates the contract; the same suite runs under NCCL
-with one process per GPU via `TORCHEBM_DIST_DEVICE=cuda`, and
+Run `pytest tests/distributed` with two CPU processes using Gloo.
+Set `TORCHEBM_DIST_DEVICE=cuda` to run the same suite with NCCL and
+one process per GPU.
 `benchmarks/distributed_fsdp2.py` exercises full CD and functional-DSM
 training steps at hundred-million-parameter scale on multi-GPU hardware.

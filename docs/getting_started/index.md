@@ -6,9 +6,7 @@ icon: material/rocket-launch-outline
 
 # Getting Started
 
-Train a neural network on [Two Moons](../examples/00-foundations/02-datasets/index.md)
-and generate new points from random noise. Start with flow matching, then
-try a different objective on the same dataset.
+Flow matching and contrastive divergence on [Two Moons](../examples/00-foundations/02-datasets/index.md).
 
 ## Installation
 
@@ -16,15 +14,12 @@ try a different objective on the same dataset.
 pip install torchebm
 ```
 
-The only dependency is PyTorch (`torch>=2.10`). A CUDA-enabled PyTorch build
-is optional. The training and sampling code runs on CPU.
+Requires PyTorch 2.10 or newer. CUDA is optional.
 
 ## Train a generative flow
 
-The data form two curved bands. The network learns how to move a point at
-time `t` from Gaussian noise toward those bands. At training time,
-`LinearInterpolant` gives us a point on a straight line from noise to data
-and the velocity along that line.
+`LinearInterpolant` returns a point between noise and data and its velocity.
+The training target is `x1 - x0`.
 
 ```python title="train_flow.py"
 import torch
@@ -55,8 +50,7 @@ for step in range(3000):
 
 ## Generate new samples
 
-Continue in the same script. `FlowSampler` follows the learned velocity
-from fresh noise. It only needs the trained model to generate new points.
+`FlowSampler` integrates the learned velocity from fresh Gaussian noise.
 
 ```python
 model.eval()
@@ -69,9 +63,8 @@ for name, points in [("noise", noise), ("samples", samples)]:
     print(name, distance.median().item())
 ```
 
-On a CUDA run with the seed above, the median distance fell from **0.315**
-for noise to **0.012** for generated points. Plot the samples to check that
-the model covers both moons.
+In one CUDA run, the median distance fell from **0.315** to **0.012**.
+Samples on just one moon can also score well. Plot both to check coverage.
 
 ??? example "Plot the data and generated samples with Matplotlib"
 
@@ -87,9 +80,8 @@ the model covers both moons.
 
 ## Train an energy from data
 
-Set `prediction_type="energy"` to predict one scalar per point. The Langevin
-sampler differentiates the energy to draw negative samples. Contrastive
-divergence lowers the energy of training points and raises it for the negatives.
+`prediction_type="energy"` returns one scalar per point. Each negative
+sample starts at a training point and takes ten Langevin steps.
 
 ```python
 import torch
@@ -114,9 +106,4 @@ for step in range(1000):
     optimizer.step()
 ```
 
-## Where to go next
-
-- [Compare network architectures](../examples/20-training/06-flow-matching/01-flow-matching-2d.md) for flow matching.
-- [Generate in one or a few steps](../examples/20-training/07-flow-maps/02-meanflow-2d.md) with MeanFlow.
-- [Train with denoising score matching](../examples/20-training/02-score-matching/01-denoising-score-matching.md) on noisy data.
-- [Explore training objectives](../concepts/training.md) or look up a component in the [API reference](../api/index.md).
+[Training examples](../examples/20-training/index.md) · [Objectives](../concepts/training.md) · [API reference](../api/index.md)
