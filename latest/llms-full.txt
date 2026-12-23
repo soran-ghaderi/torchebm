@@ -1,0 +1,2992 @@
+# TorchEBM
+
+> Simulation-free, GPU-first generative modeling in PyTorch: energy-based models, diffusion models, flow matching and one-step generators, with MCMC samplers, score matching, equilibrium matching and MeanFlow.
+
+TorchEBM is a PyTorch library for simulation-free, GPU-first generative
+modeling: energy-based models, diffusion, flow matching and one-step
+generators.
+The model is a scalar or vector field on data space,
+optionally time-indexed: a scalar energy whose gradient drives Langevin or
+Hamiltonian dynamics, or a vector field (a velocity, score, or noise
+prediction, time-conditioned or time-invariant) that an ODE or SDE integrates.
+A sampler turns the field into a process that generates samples from the data
+distribution; one-step generators regress generated samples onto targets
+computed from a field. The methods
+share the same components: a model, a probability path, a coupling, an
+objective, a sampler, and an integrator. TorchEBM implements them as
+composable, high-throughput PyTorch primitives, so simulation-free
+objectives (flow matching, equilibrium matching, denoising score matching)
+and sampling-based objectives (contrastive divergence with Langevin or HMC
+negatives) share one library. Losses take model outputs, and samplers take
+the model per call, sampler(model, x, n_steps=...). Schrödinger bridges
+and discrete or manifold data spaces are on the roadmap.
+
+Key components:
+- Samplers: LangevinDynamics, HamiltonianMonteCarlo, RiemannianManifoldHMC, GradientDescentSampler, NesterovSampler, FlowSampler, FlowMapSampler, MixedFieldSampler
+- Losses: ContrastiveDivergenceLoss, ScoreMatchingLoss, DenoisingScoreMatchingLoss, SlicedScoreMatchingLoss, EquilibriumMatchingLoss, MixedFieldMatchingLoss, FlowMatchingLoss, EnergyMatchingLoss, ShortcutLoss, MeanFlowLoss, DriftingLoss, WFlowLoss, StopGradientLoss
+- Integrators: EulerMaruyamaIntegrator, BackwardEulerMaruyamaIntegrator, HeunIntegrator, LeapfrogIntegrator, GeneralisedLeapfrogIntegrator, Dopri5Integrator, Dopri8Integrator, RK4Integrator, RK438Integrator, MidpointIntegrator, AdaptiveHeunIntegrator, Bosh3Integrator
+- Interpolants: LinearInterpolant, CosineInterpolant, VariancePreservingInterpolant, VarianceExplodingInterpolant
+- Couplings: CouplingResult, IndependentCoupling, ExactOTCoupling, SinkhornCoupling, GreedyCoupling, UnbalancedSinkhornCoupling
+- Datasets: GaussianMixtureDataset, EightGaussiansDataset, TwoMoonsDataset, SwissRollDataset, CircleDataset, CheckerboardDataset, PinwheelDataset, GridDataset
+- Models: DiT, MLP, ClassifierFreeGuidance, RepulsiveInteraction, MLPTimestepEmbedder, LabelEmbedder, ConvPatchEmbed2d, FeedForward, MultiheadSelfAttention, AdaLNZeroBlock, AdaLNZeroMLPBlock, AdaLNZeroLinearHead, AdaLNZeroPatchHead
+
+# Getting Started
+
+TorchEBM
+
+Scalable generative modeling in PyTorch EBMs - Diffusion - Flow matching - One-step generators
+
+[Get Started](<https://soran-ghaderi.github.io/torchebm/latest/getting_started/index.md>)
+
+[![PyPI](<https://img.shields.io/pypi/v/torchebm?style=flat-square&label=pypi&color=3b82f6>)](<https://pypi.org/project/torchebm/>) [![License](<https://img.shields.io/github/license/soran-ghaderi/torchebm?style=flat-square&color=14b8a6>)](<https://github.com/soran-ghaderi/torchebm/blob/master/LICENSE>) [[![Ask DeepWiki](<https://img.shields.io/badge/ask-DeepWiki-8b5cf6?style=flat-square>)](<https://img.shields.io/badge/ask-DeepWiki-8b5cf6?style=flat-square>)](<https://deepwiki.com/soran-ghaderi/torchebm>) [![Build](<https://img.shields.io/github/actions/workflow/status/soran-ghaderi/torchebm/tag-release.yml?branch=master&style=flat-square&label=build>)](<https://github.com/soran-ghaderi/torchebm/actions>) [![Docs](<https://img.shields.io/github/actions/workflow/status/soran-ghaderi/torchebm/docs_ci.yml?branch=master&style=flat-square&label=docs>)](<https://github.com/soran-ghaderi/torchebm/actions>) [![Downloads](<https://img.shields.io/pepy/dt/torchebm?style=flat-square&label=downloads&color=f97316>)](<https://pepy.tech/project/torchebm>) [![Python](<https://img.shields.io/pypi/pyversions/torchebm?style=flat-square&label=python&color=c7ff00>)](<https://pypi.org/project/torchebm/>) [[![DOI](<https://img.shields.io/badge/DOI-10.5281%2Fzenodo.22146744-ec4899?style=flat-square>)](<https://img.shields.io/badge/DOI-10.5281%2Fzenodo.22146744-ec4899?style=flat-square>)](<https://doi.org/10.5281/zenodo.22146744>)
+
+![ImageNet-256 samples from MFM-XL/2: a snow leopard, a macaw, a husky, a tree frog, a monarch butterfly, a red panda and a jellyfish](<https://soran-ghaderi.github.io/torchebm/latest/assets/images/mixed-field-matching/imagenet_samples.webp>)
+
+ImageNet 256×256 samples from [MFM-XL/2](<#trained-with-torchebm>), trained with TorchEBM
+
+---
+
+## From noise to data
+
+Each model starts with the same 2,048 noise samples. NFE counts model evaluations.
+
+32 NFE [Flow Matching ↗](<https://soran-ghaderi.github.io/torchebm/latest/examples/20-training/06-flow-matching/01-flow-matching-2d/index.md>) Pinwheel
+
+12 NFE [Mixed-Field Matching ↗](<https://soran-ghaderi.github.io/torchebm/latest/examples/20-training/09-mixed-field-matching/01-mixed-field-matching-2d/index.md>) Checkerboard
+
+1 NFE [MeanFlow ↗](<https://soran-ghaderi.github.io/torchebm/latest/examples/20-training/07-flow-maps/02-meanflow-2d/index.md>) TorchEBM
+
+1 NFE [Drifting ↗](<https://soran-ghaderi.github.io/torchebm/latest/examples/20-training/08-one-step-generators/01-drifting-2d/index.md>) Eight Gaussians
+
+Show target
+
+[Train your first flow](<https://soran-ghaderi.github.io/torchebm/latest/getting_started/index.md>) or [compare training objectives](<https://soran-ghaderi.github.io/torchebm/latest/examples/20-training/index.md>).
+
+---
+
+## Quick Start
+
+Terminal
+
+```bash
+pip install torchebm
+```
+
+Train **DiT-S/2** with [Drifting](<https://arxiv.org/abs/2602.04770>) to generate ImageNet 256×256 latents in one forward pass.
+
+For one training step, group the VAE latents by class. On GPU, `real` has shape `(classes, samples, 4, 32, 32)` and `labels` holds one class ID per group.
+
+drifting.py
+
+```python
+import torch
+from torchebm.losses import DriftingLoss
+from torchebm.models import dit_s_2
+
+model = dit_s_2(
+    input_size=32, in_channels=4, num_classes=1000, time_invariant=True
+).cuda()
+loss_fn = DriftingLoss()
+optimizer = torch.optim.AdamW(
+    model.parameters(), lr=4e-4, betas=(0.9, 0.95), weight_decay=0
+)
+
+groups, n = real.shape[:2]
+noise = torch.randn_like(real.flatten(0, 1))
+generated = model(noise, y=labels.repeat_interleave(n))
+loss = loss_fn(generated.reshape(groups, n, -1), real.flatten(2))
+
+optimizer.zero_grad()
+loss.backward()
+optimizer.step()
+```
+
+This step matches the latents directly. The paper also matches features from a frozen encoder.
+
+---
+
+## Core Components
+
+More APIs [Core](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/core/index.md>) · [Datasets](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/datasets/index.md>) · [Utils](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/utils/index.md>) · [CUDA](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/cuda/index.md>)
+
+---
+
+## Trained with TorchEBM
+
+[Mixed-Field Matching →](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/losses/mixed_field_matching/index.md>) 2026 · Preprint soon MFM-XL/2 · ImageNet 256×256 Guided FID 1.94 · 3.5M steps
+
+Used TorchEBM in your research? [Share your paper ↗](<https://github.com/soran-ghaderi/torchebm/discussions/new?category=show-and-tell>)
+
+---
+
+## Citation
+
+If TorchEBM is useful in your research, please cite it:
+
+citation.bib
+
+```bibtex
+@misc{ghaderi2024torchebm,
+  author       = {Ghaderi, Soran},
+  title        = {{TorchEBM}: A Composable {PyTorch} Library for Energy-Based and Transport-Based Generative Modeling},
+  year         = {2024},
+  howpublished = {\url{https://github.com/soran-ghaderi/torchebm}},
+  doi          = {10.5281/zenodo.22146744},
+}
+```
+
+MIT License · [Issues](<https://github.com/soran-ghaderi/torchebm/issues>) · [Contributing](<https://soran-ghaderi.github.io/torchebm/latest/developer_guide/index.md>) · [GitHub](<https://github.com/soran-ghaderi/torchebm>)
+
+# Getting Started
+
+Flow matching and contrastive divergence on [Two Moons](<https://soran-ghaderi.github.io/torchebm/latest/examples/00-foundations/02-datasets/index.md>).
+
+## Installation
+
+Terminal
+
+```bash
+pip install torchebm
+```
+
+Requires PyTorch 2.10 or newer. CUDA is optional.
+
+## Train a generative flow
+
+`LinearInterpolant` returns a point between noise and data and its velocity. The training target is `x1 - x0`.
+
+train\_flow.py
+
+```python
+import torch
+from torchebm.datasets import TwoMoonsDataset
+from torchebm.interpolants import LinearInterpolant
+from torchebm.losses import FlowMatchingLoss
+from torchebm.models import MLP
+from torchebm.samplers import FlowSampler
+
+torch.manual_seed(0)
+device = "cuda" if torch.cuda.is_available() else "cpu"
+data = TwoMoonsDataset(n_samples=4000, noise=0.05, seed=0, device=device)
+model = MLP(in_dim=2, hidden_dim=64, depth=2).to(device)
+path = LinearInterpolant()
+loss_fn = FlowMatchingLoss()
+optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+
+for step in range(3000):
+    x1 = data.get_batch(256)
+    x0 = torch.randn_like(x1)
+    t = torch.rand(len(x1), device=device)
+    x_t, u_t = path(x0, x1, t)
+    loss = loss_fn(model(x_t, t), u_t)
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+```
+
+## Generate new samples
+
+`FlowSampler` integrates the learned velocity from fresh Gaussian noise.
+
+Python
+
+```python
+model.eval()
+noise = torch.randn(2000, 2, device=device)
+samples = FlowSampler(integrator="heun")(model, noise, n_steps=50)
+
+# Compare how far noise and generated points are from the nearest training point.
+for name, points in [("noise", noise), ("samples", samples)]:
+    distance = data.nearest_distances(points)
+    print(name, distance.median().item())
+```
+
+In one CUDA run, the median distance fell from **0.315** to **0.012**. Samples on just one moon can also score well. Plot both to check coverage.
+
+> [!NOTE]
+>
+> **Plot the data and generated samples with Matplotlib**
+>
+> Python
+>
+> ```python
+> import matplotlib.pyplot as plt
+>
+> fig, axes = plt.subplots(1, 3, figsize=(10, 3), sharex=True, sharey=True)
+> for ax, points, title in zip(axes, [noise, samples, data.get_data()], ["Noise", "Generated", "Data"]):
+>     ax.scatter(*points.detach().cpu().T, s=1, alpha=0.5)
+>     ax.set(title=title, aspect="equal")
+> plt.show()
+> ```
+
+## Train an energy from data
+
+`prediction_type="energy"` returns one scalar per point. Each negative sample starts at a training point and takes ten Langevin steps.
+
+Python
+
+```python
+import torch
+from torchebm.datasets import TwoMoonsDataset
+from torchebm.losses import ContrastiveDivergenceLoss
+from torchebm.models import MLP
+from torchebm.samplers import LangevinDynamics
+
+device = "cuda" if torch.cuda.is_available() else "cpu"
+data = TwoMoonsDataset(n_samples=3000, noise=0.05, seed=0, device=device)
+model = MLP(in_dim=2, hidden_dim=128, depth=2, conditioning=None, prediction_type="energy").to(device)
+sampler = LangevinDynamics(step_size=0.1, noise_scale=1.0)
+loss_fn = ContrastiveDivergenceLoss()
+optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+
+for step in range(1000):
+    batch = data.get_batch(256)
+    negatives = sampler(model, batch, n_steps=10)
+    loss = loss_fn(model(batch), model(negatives))
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+```
+
+[Training examples](<https://soran-ghaderi.github.io/torchebm/latest/examples/20-training/index.md>) · [Objectives](<https://soran-ghaderi.github.io/torchebm/latest/concepts/training/index.md>) · [API reference](<https://soran-ghaderi.github.io/torchebm/latest/api/index.md>)
+
+# Frequently Asked Questions
+
+## What is TorchEBM?
+
+TorchEBM is a PyTorch library for training and sampling generative models, including energy-based models (EBMs), diffusion models, flows and one-step generators. The training loop stays in PyTorch. You can change how noise and data are paired, for example, while keeping the network, loss and sampler fixed.
+
+The [Two Moons example](<https://soran-ghaderi.github.io/torchebm/latest/getting_started/index.md>) shows the training and sampling code for both flow matching and contrastive divergence.
+
+## Which kinds of models does TorchEBM support?
+
+The distinction that matters for sampling is what the network predicts.
+
+- **Energy.** The model returns one scalar per sample. Langevin dynamics and Hamiltonian Monte Carlo (HMC) use its gradient with respect to the input.
+- **Vector field.** The model predicts a velocity, score or noise estimate. `FlowSampler` uses `prediction_type` and the interpolant to interpret that output.
+- **Flow map.** A model such as MeanFlow predicts an average velocity over a time interval. `FlowMapSampler` can cover the interval in one or more steps.
+- **Direct generator.** A model trained with [Drifting](<https://soran-ghaderi.github.io/torchebm/latest/examples/20-training/08-one-step-generators/01-drifting-2d/index.md>) maps noise to a sample in one forward pass.
+
+## Can I use my own PyTorch model?
+
+Yes. For flow matching, a velocity network can be an ordinary `nn.Module`. It takes `x` and `t` and returns a tensor with the same shape as `x`. The [ODE sampling example](<https://soran-ghaderi.github.io/torchebm/latest/examples/10-sampling/03-flow/01-flow-sampler-ode/index.md>) shows the interface with a known velocity field.
+
+For a new model, check the output shape on a batch of one. An unrestricted `squeeze()` can silently remove the batch dimension.
+
+## How does it relate to diffusers, torchdiffeq, or POT?
+
+Hugging Face Diffusers provides pipelines for pretrained generative models. TorchEBM is useful when the experiment concerns the method itself, such as how changing the training objective affects one-step generation.
+
+`torchdiffeq` provides ODE solvers and POT provides optimal transport algorithms. TorchEBM has its own [integrators](<https://soran-ghaderi.github.io/torchebm/latest/concepts/sampling/index.md#integrators>) and [couplings](<https://soran-ghaderi.github.io/torchebm/latest/concepts/training/index.md#couplings>). You can compare independent pairing, Sinkhorn and exact optimal transport on the [same minibatch](<https://soran-ghaderi.github.io/torchebm/latest/examples/20-training/05-couplings/01-coupling-comparison/index.md>) without installing either package.
+
+## Which training objective should I use?
+
+For a new dataset, flow matching with a linear interpolant gives a useful baseline. The velocity target is simply the difference between a data point and its paired noise sample. If the experiment requires an energy or a specific sampling budget, that changes the choice.
+
+| Goal | Objective | What to check |
+| --- | --- | --- |
+| Learn a velocity field | [Flow matching](<https://soran-ghaderi.github.io/torchebm/latest/examples/20-training/06-flow-matching/01-flow-matching-2d/index.md>) | Sensitivity to the number of solver steps |
+| Fit an energy with MCMC negatives | [Contrastive divergence](<https://soran-ghaderi.github.io/torchebm/latest/examples/20-training/01-mcmc-losses/01-cd-k/index.md>) | Where the negative chains start and how far they move |
+| Fit a score without MCMC during training | [Denoising score matching](<https://soran-ghaderi.github.io/torchebm/latest/examples/20-training/02-score-matching/01-denoising-score-matching/index.md>) | How much structure survives the added noise |
+| Learn a time-independent field or energy | [Equilibrium matching](<https://soran-ghaderi.github.io/torchebm/latest/examples/20-training/03-equilibrium-matching/01-equilibrium-matching-2d/index.md>) | Sample spread after repeated updates |
+| Combine transport and refinement | [Mixed-field matching](<https://soran-ghaderi.github.io/torchebm/latest/examples/20-training/09-mixed-field-matching/01-mixed-field-matching-2d/index.md>) | Mode frequencies as well as distance to the data |
+| Use one energy for transport and sampling | [Energy matching](<https://soran-ghaderi.github.io/torchebm/latest/examples/20-training/04-energy-matching/01-energy-matching-2d/index.md>) | The temperature schedule during sampling |
+
+See [Training](<https://soran-ghaderi.github.io/torchebm/latest/concepts/training/index.md>) for the objectives and available losses.
+
+## Which models can generate samples in one step?
+
+[MeanFlow](<https://soran-ghaderi.github.io/torchebm/latest/examples/20-training/07-flow-maps/02-meanflow-2d/index.md>) and [shortcut models](<https://soran-ghaderi.github.io/torchebm/latest/examples/20-training/07-flow-maps/01-shortcut-2d/index.md>) let you vary the number of sampling steps with the same checkpoint. [Drifting](<https://soran-ghaderi.github.io/torchebm/latest/examples/20-training/08-one-step-generators/01-drifting-2d/index.md>) and [W-Flow](<https://soran-ghaderi.github.io/torchebm/latest/examples/20-training/08-one-step-generators/02-w-flow-2d/index.md>) train a generator that maps noise directly to data.
+
+On Two Moons, the median distance to a training point can be small even when one moon is missing. On a Gaussian mixture, compare the fraction of samples in each mode with its target probability. This catches failures that a distance metric alone can miss.
+
+## How do samplers and integrators compose?
+
+The sampler defines the dynamics. The integrator advances them numerically. For a trained velocity model, `ODESampler(integrator="heun")` and `ODESampler(integrator="rk4")` use the same field with different update rules. `SDESampler` also includes a stochastic term.
+
+When comparing solvers, fix the checkpoint and initial noise, then match the number of function evaluations (NFE). For a standard velocity ODE, ten Heun steps and five classical RK4 steps each cost twenty model evaluations. [Integrator comparison](<https://soran-ghaderi.github.io/torchebm/latest/examples/10-sampling/02-integrators/01-integrator-comparison/index.md>) isolates numerical error using a system with an exact solution.
+
+## Why do I see deprecation warnings?
+
+`TimeConditionedMLP` is an alias for `torchebm.models.MLP`. Existing weights and constructor arguments still work. Use `conditioning=None` for a plain MLP. For pairwise repulsion, replace `InteractionModel` with `RepulsiveInteraction`.
+
+If a warning mentions a model-bound sampler, pass the model when you call the sampler, as in `sampler(model, x, n_steps=50)`. For model-bound losses, compute the predictions in the training loop and pass them to the loss. The [training examples](<https://soran-ghaderi.github.io/torchebm/latest/examples/20-training/index.md>) show the current calls.
+
+| Deprecated | Use instead | Removed in |
+| --- | --- | --- |
+| BaseModel.gradient | model(x) with prediction\_type='score', which returns -gradient | 0.12.0 |
+| ContrastiveDivergenceTrainer | BaseTrainer(model, optimizer, ContrastiveDivergenceLoss(), sampler=..., buffer=...) | 0.12.0 |
+| ReflowCoupling | x1 = sampler(model, x0, n\_steps=...) in the training loop | 0.12.0 |
+| ContrastiveDivergence | ContrastiveDivergenceLoss on the energies of data and sampled negatives | 0.12.0 |
+| model-bound EnergyMatchingLoss | EnergyMatchingLoss() on model outputs | 0.12.0 |
+| EquilibriumMatchingLoss ct\_multiplier | target\_multiplier | 0.12.0 |
+| model-bound EquilibriumMatchingLoss | EquilibriumMatchingLoss() on model outputs | 0.12.0 |
+| model-bound FlowMatchingLoss | FlowMatchingLoss() on model outputs | 0.12.0 |
+| DenoisingScoreMatching | DenoisingScoreMatchingLoss on the model's score at the perturbed input | 0.12.0 |
+| ScoreMatching | ScoreMatchingLoss on the model's score and its divergence | 0.12.0 |
+| SlicedScoreMatching | SlicedScoreMatchingLoss on the model's score at tiled inputs | 0.12.0 |
+| TimeConditionedMLP | torchebm.models.MLP |  |
+| EqMEnergy | the field passed to GradientDescentSampler or NesterovSampler with prediction\_type='velocity' | 0.12.0 |
+| InteractionModel | torchebm.models.RepulsiveInteraction |  |
+| model-bound FlowSampler | FlowSampler(prediction\_type=...)(model, x, n\_steps=...) | 0.12.0 |
+| model-bound optimization samplers | sampler(model, x, n\_steps=...) | 0.12.0 |
+| model-bound HMC samplers | sampler(model, x, n\_steps=...) | 0.12.0 |
+| model-bound LangevinDynamics | LangevinDynamics(...)(model, x, n\_steps=...) | 0.12.0 |
+| EMA | torch.optim.swa\_utils.AveragedModel(model, multi\_avg\_fn=get\_ema\_multi\_avg\_fn(decay)) | 0.12.0 |
+
+## How do I define a custom energy?
+
+Subclass `BaseModel` and implement a differentiable `forward(x)` that returns one scalar per sample. For an input of shape `(N, d)`, the energy has shape `(N,)`. Set `prediction_type=("energy", "score")` to also return the negative input gradient, which has the same shape as `x`.
+
+Check the sign before running a chain. For the [ring energy](<https://soran-ghaderi.github.io/torchebm/latest/examples/00-foundations/01-energy/02-custom-energy/index.md>), the score should point towards the ring from either side.
+
+## Do I need a GPU?
+
+No. The [getting started examples](<https://soran-ghaderi.github.io/torchebm/latest/getting_started/index.md>) run on CPU. For larger models or many parallel chains, put the model and initial samples on the same CUDA device. Each row of the input batch represents one chain, so you can [run many chains together](<https://soran-ghaderi.github.io/torchebm/latest/examples/10-sampling/01-mcmc/03-parallel-chains/index.md>).
+
+## Why do my Langevin samples diverge or collapse?
+
+If the energy grows rapidly or becomes non-finite, check the sign of the drift and reduce `step_size`. The drift should point towards lower energy. A step that works in a broad basin can overshoot in a narrow one.
+
+If chains settle near the same minimum, inspect `noise_scale` and compare trajectories from different initial points. With very little noise, the updates behave much like gradient descent. A balanced final histogram can still hide chains that never crossed between modes.
+
+A useful check is the [correlated Gaussian](<https://soran-ghaderi.github.io/torchebm/latest/examples/10-sampling/01-mcmc/01-langevin-101/index.md>). Its mean and marginal variances already match the initial noise. The off-diagonal covariance has to move from near zero towards 0.8.
+
+## How are the examples kept correct?
+
+`pytest -m examples tests/examples` runs the example scripts with `TORCHEBM_SMOKE=1` to shorten training and sampling. The animation demos are excluded. A passing smoke test checks that the script runs. Use the full training schedule to assess sample quality.
+
+## Where do benchmarks live?
+
+The [benchmark dashboard](<https://soran-ghaderi.github.io/torchebm-benchmarks/>) lists results by component. For a local comparison, keep the hardware, precision and batch size fixed. The [performance guide](<https://soran-ghaderi.github.io/torchebm/latest/developer_guide/performance/index.md>) shows how to save a baseline and compare runs.
+
+## What is on the roadmap?
+
+Planned work includes Schrödinger bridges and support for discrete and manifold-valued data. The [design table](<https://soran-ghaderi.github.io/torchebm/latest/concepts/index.md#design-choices>) marks planned features in italics.
+
+## How do I cite TorchEBM?
+
+Copy the [BibTeX entry](<https://soran-ghaderi.github.io/torchebm/latest/index.md#citation>) or use **Cite this repository** on GitHub for BibTeX or APA. Include the version used in your experiments.
+
+## How do I contribute?
+
+The [developer guide](<https://soran-ghaderi.github.io/torchebm/latest/developer_guide/index.md>) covers setup and tests. For a new method, a small [runnable example](<https://soran-ghaderi.github.io/torchebm/latest/developer_guide/code_guidelines/index.md#examples>) with a known target makes the implementation easier to check. For a bug, [open an issue](<https://github.com/soran-ghaderi/torchebm/issues>) with the smallest script that reproduces it.
+
+# Concepts
+
+# Concepts
+
+[Training objectives](<https://soran-ghaderi.github.io/torchebm/latest/concepts/training/index.md>) · [Sampling methods](<https://soran-ghaderi.github.io/torchebm/latest/concepts/sampling/index.md>)
+
+An energy specifies which outcomes are more likely. A transport specifies how to generate them. Both can describe the same distribution \\(p\_\\theta\\).
+
+## Energy-based formulation
+
+A scalar energy \\(E\_\\theta\\) determines the density up to a normalizing constant \\(Z\_\\theta = \\int e^{-E\_\\theta(u)}\\,du\\).
+
+\\\[ p\_\\theta(x) = \\frac{e^{-E\_\\theta(x)}}{Z\_\\theta}. \\\]
+
+The normalizer drops out of the score, so a sampler can use the energy gradient directly.
+
+\\\[ \\nabla\_x \\log p\_\\theta(x) = -\\nabla\_x E\_\\theta(x). \\\]
+
+## Transport-based formulation
+
+Draw \\(Z \\sim p\_0\\) from a source distribution. A transition kernel \\(K\_\\theta(z,\\cdot)\\) gives the output distribution for each input \\(z\\). Averaging over inputs gives the model distribution.
+
+\\\[ p\_\\theta(dx) = \\int K\_\\theta(z,dx)\\,p\_0(dz). \\\]
+
+For deterministic transport, each input maps to a single output \\(T\_\\theta(z)\\). The model distribution is the **pushforward** of \\(p\_0\\).
+
+\\\[ p\_\\theta = (T\_\\theta)\_\\\# p\_0. \\\]
+
+**Continuous time.** Integrate from \\(X\_0=Z\\) to \\(X\_1\\). The drift \\(b\_\\theta\\) sets the direction of motion and \\(\\sigma\_t\\) scales the Brownian noise. Setting \\(\\sigma\_t=0\\) gives a deterministic flow.
+
+\\\[ dX\_t = b\_\\theta(X\_t,t)\\,dt + \\sigma\_t\\,dW\_t. \\\]
+
+**Discrete time.** Compose \\(N\\) transition kernels starting from \\(X\_0=Z\\). For deterministic steps, this amounts to composing maps.
+
+\\\[ X\_{k+1} = T\_{\\theta,k}(X\_k), \\quad 0 \\le k \< N. \\\]
+
+**Direct transport.** A one-step generator learns the full transport map and evaluates it once per sample.
+
+\\\[ X = T\_\\theta(Z), \\quad Z \\sim p\_0. \\\]
+
+---
+
+## Models
+
+The same `MLP` can predict a vector field or a scalar energy. `prediction_type="energy"` returns one value per sample, shape `(N,)`. Setting `out_dim=1` on a vector model keeps the feature axis, shape `(N, 1)`.
+
+Python
+
+```python
+import torch
+from torchebm.models import MLP, energy_gradient
+
+model = MLP(in_dim=2, conditioning=None, prediction_type="energy")
+x = torch.randn(64, 2, requires_grad=True)
+energy = model(x)
+score = -energy_gradient(energy, x, create_graph=True)
+```
+
+Use `create_graph=True` to train through the score. Samplers that consume scores differentiate scalar energies automatically. A network with `prediction_type="score"` predicts the score directly.
+
+For [custom energies](<https://soran-ghaderi.github.io/torchebm/latest/examples/00-foundations/01-energy/02-custom-energy/index.md>), `BaseModel` can return the energy, its score or both in one call. For image-scale conditional models, `torchebm.models` provides `DiT` (size presets `dit_s_2` through `dit_xl_8`) and its components.
+
+## Design choices
+
+*Italics* mark planned support.
+
+| Choice | Options |
+| --- | --- |
+| Data space | Euclidean, *manifolds*, *discrete states* |
+| Representation | Energy, velocity, score, noise prediction, flow map, generator, *jump rates* |
+| Time inputs | None, one time \\(t\\), two times \\(s,t\\) |
+| Dynamics | ODE, SDE, *jump process* |
+| Endpoints | [Couplings](<https://soran-ghaderi.github.io/torchebm/latest/concepts/training/index.md#couplings>) between source and data, *stochastic bridges with prescribed marginals* |
+| Training | Likelihood gradients, regression, self-consistency |
+| Generation | MCMC, numerical integration, fixed-point iteration, flow-map steps, direct generation |
+
+## Components
+
+Each package lists its imports. ↑ marks an import from the same row or above.
+
+[`losses`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/losses/index.md>)imports `core`, `samplers`, `interpolants`, `couplings`
+
+[`samplers`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/samplers/index.md>)imports `core`, `interpolants`, `integrators`
+
+[`interpolants`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/interpolants/index.md>)imports `core`
+
+[`couplings`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/couplings/index.md>)imports `core`
+
+[`integrators`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/integrators/index.md>)imports `core`
+
+[`models`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/models/index.md>)imports `core`, `cuda`
+
+[`core`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/core/index.md>)imports ↑`interpolants`, ↑`couplings`, `utils`
+
+[`datasets`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/datasets/index.md>)
+
+[`utils`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/utils/index.md>)
+
+[`cuda`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/cuda/index.md>)
+
+PyTorch
+
+# Training
+
+## Learning objectives
+
+For an explicit loss, training minimizes its expectation over batches \\(\\xi \\sim q\\), including any sampled noise and times.
+
+\\\[ \\min\_\\theta \\; \\mathbb{E}\_{\\xi \\sim q} \\big\[\\ell\_\\theta(\\xi)\\big\]. \\\]
+
+The optimizer only needs a gradient estimate. For an [energy-based model](<https://soran-ghaderi.github.io/torchebm/latest/concepts/index.md#energy-based-formulation>), let \\(g\_\\theta(x)=\\nabla\_\\theta E\_\\theta(x)\\). The gradient of the expected negative log-likelihood is
+
+\\\[ \\nabla\_\\theta \\mathcal L = \\mathbb E\_{p\_{\\rm data}}\[g\_\\theta\] - \\mathbb E\_{p\_\\theta}\[g\_\\theta\]. \\\]
+
+Data and model samples estimate the two terms without evaluating the normalizer.
+
+## Target construction
+
+**Direct generation.** A loss can compare batches of generated and real samples without assigning a target to each noise input.
+
+**Path prediction.** A coupling pairs source and data samples \\((X\_0,X\_1)\\sim\\pi\\). An interpolant gives the state at time \\(t\\).
+
+\\\[ X\_t=I\_t(X\_0,X\_1). \\\]
+
+For a velocity model, the target is \\(u\_t=\\partial\_t I\_t(X\_0,X\_1)\\).
+
+## Parameter updates
+
+The interpolant returns the state and velocity together. Backpropagation computes the gradient used by the optimizer.
+
+Python
+
+```python
+for x0, x1, t in batches:
+    x_t, u_t = interpolant(x0, x1, t)
+    loss = loss_fn(model(x_t, t), u_t)
+
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+```
+
+[Training examples](<https://soran-ghaderi.github.io/torchebm/latest/examples/20-training/index.md>) · [Sampling](<https://soran-ghaderi.github.io/torchebm/latest/concepts/sampling/index.md>)
+
+**Losses**
+
+| Class | Summary |
+| --- | --- |
+| [`ContrastiveDivergenceLoss`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/losses/contrastive_divergence/index.md#torchebm.losses.contrastive_divergence.ContrastiveDivergenceLoss> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>ContrastiveDivergenceLoss</code>") | Contrastive divergence loss on the energies of data and model samples. |
+| [`ScoreMatchingLoss`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/losses/score_matching/index.md#torchebm.losses.score_matching.ScoreMatchingLoss> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>ScoreMatchingLoss</code>") | Score matching loss (Hyvärinen, 2005) on a score and its divergence. |
+| [`DenoisingScoreMatchingLoss`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/losses/score_matching/index.md#torchebm.losses.score_matching.DenoisingScoreMatchingLoss> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>DenoisingScoreMatchingLoss</code>") | Denoising score matching loss (Vincent, 2011). |
+| [`SlicedScoreMatchingLoss`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/losses/score_matching/index.md#torchebm.losses.score_matching.SlicedScoreMatchingLoss> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>SlicedScoreMatchingLoss</code>") | Sliced score matching loss (Song et al., 2019). |
+| [`EquilibriumMatchingLoss`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/losses/equilibrium_matching/index.md#torchebm.losses.equilibrium_matching.EquilibriumMatchingLoss> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>EquilibriumMatchingLoss</code>") | Equilibrium Matching (EqM) training loss. |
+| [`MixedFieldMatchingLoss`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/losses/mixed_field_matching/index.md#torchebm.losses.mixed_field_matching.MixedFieldMatchingLoss> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>MixedFieldMatchingLoss</code>") | Mixed-field matching loss (Ghaderi et al., 2026). |
+| [`FlowMatchingLoss`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/losses/flow_matching/index.md#torchebm.losses.flow_matching.FlowMatchingLoss> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>FlowMatchingLoss</code>") | Conditional Flow Matching training loss. |
+| [`EnergyMatchingLoss`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/losses/energy_matching/index.md#torchebm.losses.energy_matching.EnergyMatchingLoss> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>EnergyMatchingLoss</code>") | Energy Matching (EM) training loss. |
+| [`ShortcutLoss`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/losses/flow_map/index.md#torchebm.losses.flow_map.ShortcutLoss> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>ShortcutLoss</code>") | Self-consistency loss of shortcut models (Frans et al., 2024). |
+| [`MeanFlowLoss`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/losses/flow_map/index.md#torchebm.losses.flow_map.MeanFlowLoss> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>MeanFlowLoss</code>") | MeanFlow loss for one-step generation (Geng et al., 2025). |
+| [`DriftingLoss`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/losses/drifting/index.md#torchebm.losses.drifting.DriftingLoss> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>DriftingLoss</code>") | Drifting loss for one-step generators (Deng et al., 2026). |
+| [`WFlowLoss`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/losses/w_flow/index.md#torchebm.losses.w_flow.WFlowLoss> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>WFlowLoss</code>") | W-Flow loss for one-step generators (Han et al., 2026). |
+| [`StopGradientLoss`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/losses/stop_gradient/index.md#torchebm.losses.stop_gradient.StopGradientLoss> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>StopGradientLoss</code>") | Stop-gradient loss with a pluggable target. |
+
+**Couplings**
+
+| Class | Summary |
+| --- | --- |
+| [`IndependentCoupling`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/couplings/independent/index.md#torchebm.couplings.independent.IndependentCoupling> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>IndependentCoupling</code>") | Identity coupling: keep the incoming pairing. |
+| [`ExactOTCoupling`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/couplings/ot/index.md#torchebm.couplings.ot.ExactOTCoupling> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>ExactOTCoupling</code>") | Exact minibatch optimal-transport coupling. |
+| [`SinkhornCoupling`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/couplings/ot/index.md#torchebm.couplings.ot.SinkhornCoupling> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>SinkhornCoupling</code>") | Entropic minibatch optimal-transport coupling. |
+| [`GreedyCoupling`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/couplings/ot/index.md#torchebm.couplings.ot.GreedyCoupling> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>GreedyCoupling</code>") | Greedy approximate optimal-transport coupling. |
+| [`UnbalancedSinkhornCoupling`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/couplings/ot/index.md#torchebm.couplings.ot.UnbalancedSinkhornCoupling> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>UnbalancedSinkhornCoupling</code>") | Unbalanced entropic optimal-transport coupling with per-pair weights. |
+
+**Interpolants**
+
+| Class | Summary |
+| --- | --- |
+| [`LinearInterpolant`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/interpolants/linear/index.md#torchebm.interpolants.linear.LinearInterpolant> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>LinearInterpolant</code>") | Linear interpolant between noise and data distributions. |
+| [`CosineInterpolant`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/interpolants/cosine/index.md#torchebm.interpolants.cosine.CosineInterpolant> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>CosineInterpolant</code>") | Cosine (geodesic variance preserving) interpolant. |
+| [`VariancePreservingInterpolant`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/interpolants/variance_preserving/index.md#torchebm.interpolants.variance_preserving.VariancePreservingInterpolant> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>VariancePreservingInterpolant</code>") | Variance preserving (VP) interpolant with linear beta schedule. |
+| [`VarianceExplodingInterpolant`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/interpolants/variance_exploding/index.md#torchebm.interpolants.variance_exploding.VarianceExplodingInterpolant> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>VarianceExplodingInterpolant</code>") | Variance exploding (VE) interpolant with a geometric noise schedule. |
+
+# Sampling
+
+## Initial distributions
+
+Draw initial states \\(X\_0 \\sim p\_0\\). For transport, use the source distribution from training. For an equilibrium sampler, initialization affects how quickly the chain approaches the target.
+
+## Transition dynamics
+
+A transition kernel gives the distribution of the next state given the current one.
+
+\\\[ X\_{k+1} \\sim K\_{\\theta,k}(X\_k,\\cdot). \\\]
+
+**Equilibrium.** The chain should converge to \\(p\_\\theta\\) from the chosen initial distribution. At equilibrium, a transition preserves \\(p\_\\theta\\).
+
+\\\[ p\_\\theta K\_\\theta = p\_\\theta. \\\]
+
+**Transport.** Compose transitions to move the source distribution toward the target. After \\(N\\) steps, the output distribution is
+
+\\\[ p\_N = p\_0 K\_{\\theta,0}\\cdots K\_{\\theta,N-1}. \\\]
+
+A one-step generator applies a single learned map, \\(X\_1=T\_\\theta(X\_0)\\).
+
+For an iterative sampler, each row of `x0` holds one initial state.
+
+Python
+
+```python
+model.eval()
+samples = sampler(model, x0, n_steps=steps)
+```
+
+## Numerical integration
+
+When the model specifies continuous dynamics, an integrator approximates each transition over a time interval. A learned map can advance the state directly.
+
+**Fixed steps** follow a prescribed time grid. **Adaptive steps** adjust the step size using a local error estimate.
+
+One step can evaluate the model several times. When comparing solvers, check sample quality at the same number of function evaluations (NFE).
+
+[Sampling examples](<https://soran-ghaderi.github.io/torchebm/latest/examples/10-sampling/index.md>) · [Training](<https://soran-ghaderi.github.io/torchebm/latest/concepts/training/index.md>)
+
+**Samplers**
+
+| Class | Summary |
+| --- | --- |
+| [`LangevinDynamics`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/samplers/langevin_dynamics/index.md#torchebm.samplers.langevin_dynamics.LangevinDynamics> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>LangevinDynamics</code>") | Langevin Dynamics sampler. |
+| [`HamiltonianMonteCarlo`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/samplers/hmc/index.md#torchebm.samplers.hmc.HamiltonianMonteCarlo> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>HamiltonianMonteCarlo</code>") | Hamiltonian Monte Carlo sampler. |
+| [`RiemannianManifoldHMC`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/samplers/hmc/index.md#torchebm.samplers.hmc.RiemannianManifoldHMC> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>RiemannianManifoldHMC</code>") | Riemannian Manifold Hamiltonian Monte Carlo (RMHMC). |
+| [`GradientDescentSampler`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/samplers/gradient_descent/index.md#torchebm.samplers.gradient_descent.GradientDescentSampler> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>GradientDescentSampler</code>") | Gradient descent sampler for energy-based models. |
+| [`NesterovSampler`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/samplers/gradient_descent/index.md#torchebm.samplers.gradient_descent.NesterovSampler> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>NesterovSampler</code>") | Nesterov accelerated gradient sampler for energy-based models. |
+| [`FlowSampler`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/samplers/flow/index.md#torchebm.samplers.flow.FlowSampler> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>FlowSampler</code>") | Sampler for flow-based and diffusion generative models. |
+| [`FlowMapSampler`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/samplers/flow_map/index.md#torchebm.samplers.flow_map.FlowMapSampler> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>FlowMapSampler</code>") | Sampler for flow-map models, for one-step and few-step generation. |
+| [`MixedFieldSampler`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/samplers/mixed_field/index.md#torchebm.samplers.mixed_field.MixedFieldSampler> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>MixedFieldSampler</code>") | Sampler for mixed-field matching models (Ghaderi et al., 2026, Algorithm 2). |
+
+**Integrators**
+
+| Class | Summary |
+| --- | --- |
+| [`EulerMaruyamaIntegrator`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/integrators/euler_maruyama/index.md#torchebm.integrators.euler_maruyama.EulerMaruyamaIntegrator> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>EulerMaruyamaIntegrator</code>") | Euler-Maruyama integrator for Itô SDEs and ODEs. |
+| [`BackwardEulerMaruyamaIntegrator`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/integrators/euler_maruyama/index.md#torchebm.integrators.euler_maruyama.BackwardEulerMaruyamaIntegrator> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>BackwardEulerMaruyamaIntegrator</code>") | Backward (implicit) Euler-Maruyama integrator for Itô SDEs and ODEs. |
+| [`HeunIntegrator`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/integrators/heun/index.md#torchebm.integrators.heun.HeunIntegrator> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>HeunIntegrator</code>") | Heun integrator (predictor-corrector) for Itô SDEs and ODEs. |
+| [`LeapfrogIntegrator`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/integrators/leapfrog/index.md#torchebm.integrators.leapfrog.LeapfrogIntegrator> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>LeapfrogIntegrator</code>") | Symplectic leapfrog (Störmer–Verlet) integrator for Hamiltonian dynamics. |
+| [`GeneralisedLeapfrogIntegrator`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/integrators/leapfrog/index.md#torchebm.integrators.leapfrog.GeneralisedLeapfrogIntegrator> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>GeneralisedLeapfrogIntegrator</code>") | Generalised leapfrog (Störmer–Verlet) integrator for non-separable Hamiltonian dynamics. |
+| [`Dopri5Integrator`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/integrators/dopri/index.md#torchebm.integrators.dopri.Dopri5Integrator> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>Dopri5Integrator</code>") | Dormand-Prince 5(4) explicit Runge-Kutta integrator. |
+| [`Dopri8Integrator`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/integrators/dopri/index.md#torchebm.integrators.dopri.Dopri8Integrator> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>Dopri8Integrator</code>") | Dormand-Prince 8(7) explicit Runge-Kutta integrator. |
+| [`RK4Integrator`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/integrators/rk4/index.md#torchebm.integrators.rk4.RK4Integrator> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>RK4Integrator</code>") | Classical 4<sup>th</sup>-order Runge-Kutta integrator. |
+| [`RK438Integrator`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/integrators/rk4/index.md#torchebm.integrators.rk4.RK438Integrator> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>RK438Integrator</code>") | Kutta's ⅜-rule 4<sup>th</sup>-order Runge-Kutta integrator. |
+| [`MidpointIntegrator`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/integrators/midpoint/index.md#torchebm.integrators.midpoint.MidpointIntegrator> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>MidpointIntegrator</code>") | Explicit midpoint (RK2) integrator. |
+| [`AdaptiveHeunIntegrator`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/integrators/adaptive_heun/index.md#torchebm.integrators.adaptive_heun.AdaptiveHeunIntegrator> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>AdaptiveHeunIntegrator</code>") | Adaptive Heun (Heun-Euler) 2(1) explicit Runge-Kutta integrator. |
+| [`Bosh3Integrator`](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/integrators/bosh3/index.md#torchebm.integrators.bosh3.Bosh3Integrator> "<code class=\"doc-symbol doc-symbol-heading doc-symbol-class\"></code>            <code>Bosh3Integrator</code>") | Bogacki-Shampine 3(2) explicit Runge-Kutta integrator. |
+
+# API Reference
+
+# `torchebm.core`
+
+Base classes, analytic energies, schedulers and training utilities.
+
+Modules:
+
+| Name | Description |
+| --- | --- |
+| `base_coupling` | Base classes for couplings between source and target samples. |
+| `base_integrator` |  |
+| `base_interpolant` | Base class for interpolant schedules. |
+| `base_loss` | Base Loss Classes for Energy-Based Models |
+| `base_model` |  |
+| `base_module` | Base `nn.Module` for TorchEBM components. |
+| `base_sampler` |  |
+| `base_scheduler` | Parameter schedulers for MCMC samplers and optimization algorithms. |
+| `base_trainer` |  |
+| `schedulable` | Schedulable mixin: uniform parameter scheduling for `nn.Module` subtrees. |
+
+## `AckleyModel`
+
+Bases: `AnalyticModel`
+
+Energy-based model for the Ackley function.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `a` | `float` | The `a` parameter of the Ackley function. | `20.0` |
+| `b` | `float` | The `b` parameter of the Ackley function. | `0.2` |
+| `c` | `float` | The `c` parameter of the Ackley function. | `2 * pi` |
+
+## `AnalyticModel`
+
+Bases: `BaseModel`
+
+Energy with a closed-form score.
+
+Subclasses implement `_energy` and `_score`; `forward` returns the output selected by `prediction_type` (the energy, the score, or both) without autograd, so the call is the plain module call rather than the differentiating `BaseModel.__call__`. A 1-D input is a batch of one. This is the pattern for potentials with analytic forces:
+
+Python
+
+```python
+class Harmonic(AnalyticModel):
+    def _energy(self, x):
+        return 0.5 * x.square().sum(dim=-1)
+
+    def _score(self, x):
+        return -x
+
+score = Harmonic(prediction_type="score")(x)
+```
+
+### `forward(x)`
+
+Return the energy, the score, or `(energy, score)` per `prediction_type`.
+
+## `BaseContrastiveDivergence`
+
+Bases: `BaseLoss`
+
+Abstract base class for Contrastive Divergence (CD) based loss functions.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `model` | `BaseModel` | The energy-based model to be trained. | *required* |
+| `sampler` | `BaseSampler` | The MCMC sampler for generating negative samples. | *required* |
+| `k_steps` | `int` | The number of MCMC steps to perform for each update. | `1` |
+| `persistent` | `bool` | If `True`, uses a replay buffer for Persistent CD (PCD). | `False` |
+| `buffer_size` | `int` | The size of the replay buffer for PCD. | `100` |
+| `new_sample_ratio` | `float` | The ratio of new random samples to introduce into the MCMC chain. | `0.0` |
+| `init_steps` | `int` | The number of MCMC steps to run when initializing new chain elements. | `0` |
+| `dtype` | `dtype` | Data type for computations. | `float32` |
+| `device` | `Optional[Union[str, device]]` | Device for computations. | `None` |
+
+Distributed runs keep the replay buffer rank-local by design: each rank holds independent persistent chains, so the world size multiplies chain diversity, and no default path issues a collective. Chains are exchanged only through an explicit `mix_buffer_across_ranks` call.
+
+Checkpointing: `replay_buffer` and `buffer_ptr` are registered buffers and enter `state_dict()` once the buffer exists. The buffer is registered lazily as None, so a fresh instance must call `initialize_buffer` (same data shape) before `load_state_dict` on a checkpoint that contains a buffer. Rank-local buffers hold different chains on every rank: save one file per rank, for example `torch.save(loss.state_dict(), f"loss_rank{rank}.pt")`, and restore with the same world size. Do not put this state into a `torch.distributed.checkpoint` state dict; its planner deduplicates non-sharded tensors as replicated, which silently keeps rank 0's chains only. When the loss's `model` is itself sharded, the full `loss.state_dict()` contains its DTensor parameters: save those through `torch.distributed.checkpoint` on the model instead, and keep only the buffer entries (`replay_buffer`, `buffer_ptr`) in the rank-local file, restoring them with `load_state_dict(..., strict=False)` after `initialize_buffer`. Re-initializing from noise instead of restoring is an acceptable fallback; chains re-warm within a few hundred steps.
+
+### `__repr__()`
+
+Return a string representation of the loss function.
+
+### `__str__()`
+
+Return a string representation of the loss function.
+
+### `compute_loss(x, pred_x, *args, **kwargs)`
+
+Computes the contrastive divergence loss from positive and negative samples.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `x` | `Tensor` | Real data samples (positive samples). | *required* |
+| `pred_x` | `Tensor` | Generated negative samples. | *required* |
+| `*args` |  | Additional positional arguments. | `()` |
+| `**kwargs` |  | Additional keyword arguments. | `{}` |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tensor` | torch.Tensor: The contrastive divergence loss. |
+
+### `forward(x, *args, **kwargs)`
+
+Computes the CD loss given real data samples.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `x` | `Tensor` | Real data samples (positive samples). | *required* |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tuple[Tensor, Tensor]` | Tuple\[torch.Tensor, torch.Tensor\]: - The contrastive divergence loss. - The generated negative samples. |
+
+### `get_negative_samples(x, batch_size, data_shape, generator=None)`
+
+Gets negative samples using the replay buffer strategy.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `x` |  | (Unused) The input data tensor. | *required* |
+| `batch_size` | `int` | The number of samples to generate. | *required* |
+| `data_shape` | `Tuple[int, ...]` | The shape of the data samples (excluding batch size). | *required* |
+| `generator` | `Optional[Generator]` | RNG for the noise and buffer index draws; the global RNG when `None`. | `None` |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tensor` | torch.Tensor: Negative samples. |
+
+### `get_start_points(x, generator=None)`
+
+Gets the starting points for the MCMC sampler.
+
+For standard CD, this is the input data. For PCD, it's samples from the replay buffer.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `x` | `Tensor` | The input data batch. | *required* |
+| `generator` | `Optional[Generator]` | RNG for buffer index draws and exploration noise (PCD only); the global RNG when `None`. | `None` |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tensor` | torch.Tensor: The tensor of starting points for the sampler. |
+
+### `initialize_buffer(data_shape_no_batch, buffer_chunk_size=1024, init_noise_scale=0.01, generator=None)`
+
+Initializes the replay buffer with random noise for PCD.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `data_shape_no_batch` | `Tuple[int, ...]` | The shape of the data excluding the batch dimension. | *required* |
+| `buffer_chunk_size` | `int` | The size of chunks to process during initialization. | `1024` |
+| `init_noise_scale` | `float` | The scale of the initial noise. | `0.01` |
+| `generator` | `Optional[Generator]` | RNG for the noise and the warm-up chains; the global RNG when `None`. | `None` |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tensor` | torch.Tensor: The initialized replay buffer. |
+
+### `mix_buffer_across_ranks(process_group=None, generator=None)`
+
+Redistribute the replay-buffer chains uniformly across ranks.
+
+Gathers every rank's buffer, applies one permutation shared by all ranks, and keeps this rank's shard: the pooled chains are re-dealt with no chain duplicated or lost. The permutation is drawn on rank 0 (from `generator` there, the global CPU RNG otherwise) and broadcast, so per-rank generators cannot desynchronize the shuffle.
+
+This is a collective: every rank in the group must call it together, outside `forward`, at whatever cadence suits the run. It costs one all\_gather of the full buffer (transiently the world size times the buffer memory) plus a small broadcast, and requires equal `buffer_size` on every rank. The FIFO pointer is left unchanged; after a uniform shuffle every overwrite position is equally valid. No-op in single-process runs.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `process_group` | `Optional[ProcessGroup]` | Group to mix over; the default group when None. | `None` |
+| `generator` | `Optional[Generator]` | CPU generator for the shared permutation; significant on rank 0 only. | `None` |
+
+Raises:
+
+| Type | Description |
+| --- | --- |
+| `RuntimeError` | If the loss is not persistent or the buffer is not initialized. |
+
+### `update_buffer(samples)`
+
+Updates the replay buffer with new samples using a FIFO strategy.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `samples` | `Tensor` | New samples to add to the buffer. | *required* |
+
+## `BaseCostCoupling`
+
+Bases: `BaseCoupling`
+
+Family base for couplings that pair minibatches by minimizing a cost.
+
+This implements the shared pipeline once as a template method and asks concretes for a single piece, the assignment solver, playing the role Butcher tableaus play for `BaseRungeKuttaIntegrator`. `couple`:
+
+1. runs under `torch.no_grad()`,
+2. validates that a target batch exists and batch sizes match,
+3. passes a single-sample batch through unchanged,
+4. builds a pairwise cost matrix via `compute_cost` (overridable), and
+5. delegates pairing to the abstract `_solve` on its transpose.
+
+`x1` order and marginal are always preserved; only `x0` is reindexed, so conditioning aligned with `x1` (class labels, prompts) stays aligned. Subclasses supply `_solve`; they may also override `compute_cost` for a non-Euclidean or conditioning-aware ground cost. Weighted cost variants (unbalanced OT) override `couple` itself, reusing `compute_cost`, to attach per-pair `weights` to the result.
+
+Constructed with a `process_group`, steps 4-5 instead run on the all\_gathered pooled batches of every rank and each rank keeps its own targets (see `_couple_global`). Solvers opt in via the `_supports_process_group` class flag; the others reject the argument at construction. `None` (the default) never issues a collective.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `process_group` | `Optional[ProcessGroup]` | Group to couple globally over; None couples the local batch only. Only solvers with `_supports_process_group` accept a group. | `None` |
+| `conditional` | `bool` | Pair only samples with equal class labels `y`, passed as conditioning on every call: per-class OT in a single solve. Each source takes the label of the target at its index, so the source distribution within every class is unchanged. | `False` |
+
+### `compute_cost(x0, x1, **kwargs)`
+
+Pairwise ground-cost matrix between source and target samples.
+
+The default is the max-normalized squared Euclidean cost on flattened samples:
+
+\\\[ C\_{ij} = \\frac{\\|x\_0^{(i)} - x\_1^{(j)}\\|^2}{\\max\_{kl} C\_{kl}} \\\]
+
+With `conditional`, source \\(i\\) takes the label \\(y\_i\\) and pairs across labels are priced out:
+
+\\\[ C\_{ij} = n + 1 \\quad \\text{if } y\_i \\neq y\_j \\\]
+
+which exceeds the cost of any within-class matching (at most \\(n\\)), so every solver pairs within classes: the label-preserving limit of conditional OT (Chemseddine et al., 2024; Kerrigan et al., 2024).
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `x0` | `Tensor` | Source samples of shape (batch\_size, ...). | *required* |
+| `x1` | `Tensor` | Target samples of shape (batch\_size, ...). | *required* |
+| `**kwargs` | `Any` | Optional conditioning; with `conditional`, the class labels `y` of shape (batch\_size, ...). | `{}` |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tensor` | Cost matrix of shape (batch\_size, batch\_size). |
+
+## `BaseCoupling`
+
+Bases: `ABC`
+
+Abstract base class for couplings.
+
+A coupling is a rule that pairs a batch of source samples \\(x\_0\\) (typically noise) with target samples \\(x\_1\\) (data) before interpolation. Depending on the family it may **reorder** or **resample** the source batch against an incoming target batch (independent, minibatch OT), **transform** the target (equivariant alignment, closed-form maps), or **generate** it from the source (model-induced couplings such as reflow and DSBM, where \\(x\_1 = \\Phi(x\_0)\\)).
+
+Couplings are computed under `torch.no_grad()` and never propagate gradients. Equal batch sizes are not enforced at this level; families that require them call the `_check_batch` helper (all cost-based couplings do), and families that require a target batch call `_require_x1`.
+
+Two extension channels keep this contract closed against future families:
+
+- **Conditioning in:** `couple`/`__call__` accept `**kwargs` (class labels, prompts, geometry) that conditional and structure-aware couplings consume; unconditional couplings ignore them.
+- **Extras out:** results are `CouplingResult` objects that unpack as the `(x0, x1)` pair while carrying optional extras as attributes (per-pair `weights` for unbalanced/reweighted OT today; more may be appended without breaking any consumer).
+
+Subclasses must implement `couple`. Cost-based couplings should instead subclass `BaseCostCoupling`, which supplies the template and asks only for a solver; model-induced couplings subclass `BaseModelCoupling`.
+
+### `couple(x0, x1=None, *, generator=None, **kwargs)`
+
+Pair source and target samples.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `x0` | `Tensor` | Source samples of shape (batch\_size, ...). | *required* |
+| `x1` | `Optional[Tensor]` | Target samples of shape (batch\_size, ...). Optional at this level: generate-family couplings produce the target from the source and ignore (or do not need) an incoming batch; pairing families require it via `_require_x1`. | `None` |
+| `generator` | `Optional[Generator]` | RNG for stochastic couplings (entropic plans draw a source index per target); the global RNG when `None`. Deterministic families ignore it. | `None` |
+| `**kwargs` | `Any` | Optional conditioning forwarded by the caller; ignored by unconditional couplings. | `{}` |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `CouplingResult` | A `CouplingResult` that unpacks as the aligned pair |
+| `CouplingResult` | `(x0, x1)`; weighted couplings also set its `weights`. |
+
+## `BaseIntegrator`
+
+Bases: `TorchEBMModule`, `ABC`
+
+Abstract integrator that advances a sampler state according to dynamics.
+
+The integrator operates on a generic state dict to remain reusable across samplers (e.g., Langevin uses only position `x`, HMC uses position `x` and momentum `p`).
+
+Methods follow PyTorch conventions and inherit `device`/`dtype` from `TorchEBMModule`.
+
+### `integrate(state, step_size, n_steps, *args, **kwargs)`
+
+Advance the dynamical state by `n_steps` integrator applications.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `state` | `Dict[str, Tensor]` | Mapping containing required tensors (e.g., {'x': ..., 'p': ...}). | *required* |
+| `step_size` | `Tensor` | Step size for the integration. | *required* |
+| `n_steps` | `int` | The number of integration steps to perform. | *required* |
+| `*args` |  | Additional positional arguments specific to the integrator. | `()` |
+| `**kwargs` |  | Additional keyword arguments specific to the integrator. | `{}` |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Dict[str, Tensor]` | Updated state dict with the same keys as the input `state`. |
+
+### `step(state, step_size, *args, **kwargs)`
+
+Advance the dynamical state by one integrator application.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `state` | `Dict[str, Tensor]` | Mapping containing required tensors (e.g., {'x': ..., 'p': ...}). | *required* |
+| `step_size` | `Tensor` | Step size for the integration. | *required* |
+| `*args` |  | Additional positional arguments specific to the integrator. | `()` |
+| `**kwargs` |  | Additional keyword arguments specific to the integrator. | `{}` |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Dict[str, Tensor]` | Updated state dict with the same keys as the input `state`. |
+
+## `BaseInterpolant`
+
+Bases: `ABC`
+
+Abstract base class for stochastic interpolants.
+
+An interpolant defines a conditional probability path between a source distribution (typically Gaussian noise) and a target distribution (data).
+
+The interpolation is parameterized as:
+
+\\\[ x\_t = \\alpha(t) x\_1 + \\sigma(t) x\_0 \\\]
+
+where \\(x\_0 \\sim \\mathcal{N}(0, I)\\) and \\(x\_1 \\sim p\_{\\text{data}}\\).
+
+Subclasses must implement `compute_alpha_t` and `compute_sigma_t`.
+
+Calling the interpolant returns `(x_t, target)`, with the regression target selected by `prediction_type`:
+
+- `"velocity"` (default): \\(\\dot x\_t\\), the time derivative of the path.
+- `"epsilon"`: the source sample \\(x\_0\\).
+- `"sample"`: the data sample \\(x\_1\\).
+
+Non-affine paths (curved, learned, or on a manifold) override `interpolate` to return \\((x\_t, \\dot x\_t)\\), for example from one `torch.func.jvp` over \\(t\\); every prediction type follows from it.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `prediction_type` | `str` | Regression target returned by the call; keyword-only. | `'velocity'` |
+
+### `__call__(x0, x1, t)`
+
+Sample the path at `t` and return the regression target.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `x0` | `Tensor` | Source samples of shape (batch\_size, ...). | *required* |
+| `x1` | `Tensor` | Data samples of shape (batch\_size, ...). | *required* |
+| `t` | `Tensor` | Time values of shape (batch\_size,). | *required* |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tuple[Tensor, Tensor]` | Tuple `(x_t, target)` with `target` selected by `prediction_type`. |
+
+### `compute_alpha_t(t)`
+
+Compute the data coefficient \\(\\alpha(t)\\) and its time derivative.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `t` | `Tensor` | Time tensor of shape (batch\_size, ...). | *required* |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tuple[Tensor, Tensor]` | Tuple of (\\(\\alpha(t)\\), \\(\\dot{\\alpha}(t)\\)). |
+
+### `compute_d_alpha_alpha_ratio_t(t)`
+
+Compute the ratio \\(\\dot{\\alpha}(t) / \\alpha(t)\\) for numerical stability.
+
+This method can be overridden for better numerical precision.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `t` | `Tensor` | Time tensor. | *required* |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tensor` | The ratio tensor. |
+
+### `compute_diffusion(x, t, form='SBDM', norm=1.0)`
+
+Compute diffusion coefficient for SDE sampling.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `x` | `Tensor` | Current state of shape (batch\_size, ...). | *required* |
+| `t` | `Tensor` | Time values of shape (batch\_size,). | *required* |
+| `form` | `str` | Diffusion form. Choices: - 'constant': Constant diffusion - 'SBDM': Score-based diffusion matching - 'sigma': Proportional to noise schedule - 'linear': Linear decay - 'decreasing': Faster decay towards t=1 - 'increasing-decreasing': Peak at midpoint | `'SBDM'` |
+| `norm` | `float` | Scaling factor for diffusion. | `1.0` |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tensor` | Diffusion coefficient tensor. |
+
+### `compute_drift(x, t)`
+
+Compute drift coefficients for score-based parameterization.
+
+For the probability flow ODE in score parameterization: dx = \[-drift\_mean + drift\_var \* score\] dt
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `x` | `Tensor` | Current state of shape (batch\_size, ...). | *required* |
+| `t` | `Tensor` | Time values of shape (batch\_size,). | *required* |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tuple[Tensor, Tensor]` | Tuple of (drift\_mean, drift\_var) for score parameterization. |
+
+### `compute_sigma_t(t)`
+
+Compute the noise coefficient \\(\\sigma(t)\\) and its time derivative.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `t` | `Tensor` | Time tensor of shape (batch\_size, ...). | *required* |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tuple[Tensor, Tensor]` | Tuple of (\\(\\sigma(t)\\), \\(\\dot{\\sigma}(t)\\)). |
+
+### `interpolate(x0, x1, t)`
+
+Compute the interpolated sample \\(x\_t\\) and conditional velocity \\(u\_t\\).
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `x0` | `Tensor` | Noise samples of shape (batch\_size, ...). | *required* |
+| `x1` | `Tensor` | Data samples of shape (batch\_size, ...). | *required* |
+| `t` | `Tensor` | Time values of shape (batch\_size,). | *required* |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tuple[Tensor, Tensor]` | Tuple of (x\_t, u\_t) where: - x\_t = α(t) x₁ + σ(t) x₀ - u\_t = α̇(t) x₁ + σ̇(t) x₀ |
+
+### `score_to_velocity(score, x, t)`
+
+Convert score prediction to velocity.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `score` | `Tensor` | Predicted score of shape (batch\_size, ...). | *required* |
+| `x` | `Tensor` | Current state of shape (batch\_size, ...). | *required* |
+| `t` | `Tensor` | Time values of shape (batch\_size,). | *required* |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tensor` | Velocity tensor of shape (batch\_size, ...). |
+
+### `velocity_to_noise(velocity, x, t)`
+
+Convert velocity prediction to noise prediction.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `velocity` | `Tensor` | Predicted velocity of shape (batch\_size, ...). | *required* |
+| `x` | `Tensor` | Current state of shape (batch\_size, ...). | *required* |
+| `t` | `Tensor` | Time values of shape (batch\_size,). | *required* |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tensor` | Noise tensor of shape (batch\_size, ...). |
+
+### `velocity_to_score(velocity, x, t)`
+
+Convert velocity prediction to score.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `velocity` | `Tensor` | Predicted velocity of shape (batch\_size, ...). | *required* |
+| `x` | `Tensor` | Current state of shape (batch\_size, ...). | *required* |
+| `t` | `Tensor` | Time values of shape (batch\_size,). | *required* |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tensor` | Score tensor of shape (batch\_size, ...). |
+
+## `BaseLoss`
+
+Bases: `Schedulable`, `TorchEBMModule`, `ABC`
+
+Abstract base class for loss functions used in energy-based models.
+
+Distributed reduction semantics: losses reduce with means over the local batch. Combined with the gradient averaging of data-parallel wrappers (DDP, FSDP), parameter gradients equal the global-batch mean exactly when per-rank batch sizes are equal; with unequal batches the smaller ranks are over-weighted. Batch-global statistics (couplings, trimmed means) stay rank-local unless a component takes an explicit `process_group`.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `dtype` | `dtype` | Data type for computations. | `float32` |
+| `device` | `Optional[Union[str, device]]` | Device for computations. | `None` |
+
+### `__init__(dtype=torch.float32, device=None, cfg_dropout=0.0, null_condition=None, check_conditioning=True, reduction='mean', *args, **kwargs)`
+
+Initialize the base loss class.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `dtype` | `dtype` | Data type for computations. | `float32` |
+| `device` | `Optional[Union[str, device]]` | Device for computations. | `None` |
+| `cfg_dropout` | `float` | Classifier-free-guidance label dropout: probability of replacing the `y` conditioning with `null_condition` per sample during training. 0 (default) disables dropout; applies only in training mode and only when `y` is passed. | `0.0` |
+| `null_condition` | `Union[int, float, Tensor, Callable, None]` | Null condition for dropped samples: an int (the `num_classes` label convention), a tensor broadcast over the non-batch dims (e.g. a zero embedding), or a callable `(y, mask) -> y`. Required when `cfg_dropout > 0`. | `None` |
+| `check_conditioning` | `bool` | If True (default), verify on the first conditional loss call that the model actually consumes `y` (same input, two distinct in-batch y values; identical outputs raise instead of silently training an unconditional model). Set False for models this probe misjudges, e.g. stochastic-in-eval backbones. | `True` |
+| `reduction` | `str` | `"mean"`, `"sum"`, or `"none"`, as in `torch.nn.functional`; used by the loss signatures. | `'mean'` |
+
+Raises:
+
+| Type | Description |
+| --- | --- |
+| `TypeError` | If constructor arguments remain that no class in the loss's MRO binds; the message lists the supported parameters and the installed torchebm version. |
+| `ValueError` | If `cfg_dropout` is outside \[0, 1\], or positive without a `null_condition`, or if `reduction` is unknown. |
+
+### `__repr__()`
+
+Return a string representation of the loss function.
+
+### `__str__()`
+
+Return a string representation of the loss function.
+
+### `forward(x, *args, **kwargs)`
+
+Computes the loss value.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `x` | `Tensor` | Input data tensor from the target distribution. | *required* |
+| `*args` |  | Additional positional arguments. | `()` |
+| `**kwargs` |  | Additional keyword arguments. | `{}` |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tensor` | torch.Tensor: The computed scalar loss value. |
+
+## `BaseModel`
+
+Bases: `TorchEBMModule`, `ABC`
+
+Abstract base class for energy-based models (EBMs).
+
+This class provides a unified interface for defining EBMs, which represent the unnormalized negative log-likelihood of a probability distribution. It supports both analytical models and trainable neural networks.
+
+Subclasses implement `forward(x)` returning the energy; `AnalyticModel` is the base for models with a closed-form score.
+
+Calling the model returns the output selected by `prediction_type`:
+
+- `"energy"` (default): the energy \\(E(x)\\), shape (batch\_size,).
+- `"score"`: the score \\(-\\nabla\_x E(x)\\), shape of `x`.
+- `("energy", "score")`: both, from a single forward pass.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `dtype` | `dtype` | Data type for computations. | `float32` |
+| `device` |  | Device for computations. | `None` |
+| `prediction_type` | `Union[str, Tuple[str, str]]` | Output of the model call; keyword-only. | `'energy'` |
+| `functional_model` | `Optional[Module]` | Hook-free instance of the same architecture, used by `torch.func.functional_call` to train through the score when the parameters are FSDP2 (DTensor) shards; its own parameters are never used, so build it on the meta device. Held as structure only, not registered as a submodule. Keyword-only. | `None` |
+
+### `__call__(x, *args, **kwargs)`
+
+Return the output selected by `prediction_type`.
+
+The score is computed by autograd through `forward`. Under grad mode it keeps its graph (`create_graph=True`), so a loss on the score trains the model; under `torch.no_grad()` it is detached. `force_fp32_gradient` applies as in `gradient`.
+
+> [!NOTE]
+>
+> Training through the score is a second-order backward. Under DDP it is exact with the default `static_graph=False` when every parameter receives a gradient: build the energy head without an output bias, which the score does not depend on. Under FSDP2 it runs through `functional_model` (see `_sharded_energy_and_score`).
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `x` | `Tensor` | Input tensor of shape (batch\_size, \*input\_dims). | *required* |
+| `*args` | `Any` | Positional arguments forwarded to `forward`. | `()` |
+| `**kwargs` | `Any` | Keyword arguments forwarded to `forward` (e.g. `y=`). | `{}` |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Union[Tensor, Tuple[Tensor, Tensor]]` | The energy, the score, or the tuple `(energy, score)`. |
+
+Raises:
+
+| Type | Description |
+| --- | --- |
+| `RuntimeError` | If a score is requested under `torch.inference_mode()`, where autograd is unavailable, or under grad mode with FSDP2 (DTensor) parameters and no `functional_model`. |
+
+### `__init__(dtype=torch.float32, device=None, *args, prediction_type='energy', functional_model=None, **kwargs)`
+
+Initializes the BaseModel base class.
+
+Raises:
+
+| Type | Description |
+| --- | --- |
+| `TypeError` | If constructor arguments remain that no class in the model's MRO binds; the message lists the supported parameters and the installed torchebm version. |
+| `ValueError` | If `prediction_type` is not `"energy"`, `"score"`, or `("energy", "score")`, or if `functional_model` is not an energy model. |
+
+### `forward(x)`
+
+Computes the scalar energy value for each input sample.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `x` | `Tensor` | Input tensor of shape (batch\_size, \*input\_dims). | *required* |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tensor` | torch.Tensor: Tensor of scalar energy values with shape (batch\_size,). |
+
+### `gradient(x, model_kwargs=None)`
+
+Computes the gradient of the energy function with respect to the input, \\(\\nabla\_x E(x)\\).
+
+Deprecated: build the model with `prediction_type="score"` and call it for the score \\(-\\nabla\_x E(x)\\), or with `("energy", "score")` for both; a closed-form gradient belongs in `AnalyticModel._score`.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `x` | `Tensor` | Input tensor of shape (batch\_size, \*input\_dims). | *required* |
+| `model_kwargs` | `Optional[dict]` | Conditioning arguments forwarded to `forward(x, **model_kwargs)` (e.g. class labels). `None` (the default) reproduces the unconditional call exactly, so analytic `gradient(self, x)` overrides remain valid. Tensor values should already be device-resident (samplers normalize them once at `sample()` entry); they are **not** dtype-cast here, unlike `x`. | `None` |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tensor` | torch.Tensor: Gradient tensor of the same shape as `x`. |
+
+## `BaseModelCoupling`
+
+Bases: `BaseCoupling`
+
+Family base for couplings that generate the target from a model map.
+
+The template `couple` runs under `torch.no_grad()` and returns \\((x\_0, \\Phi(x\_0))\\); any incoming `x1` is ignored (documented family behavior; the argument stays optional for standalone use: `coupling(x0)`). Concretes supply `_generate`, the map evaluation. This is the reflow / rectified-flow shape; iterative-Markovian-fitting couplings (DSBM) reuse the same machinery.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `model` | `Any` | The map object (sampler, module, callable) `_generate` uses. | *required* |
+
+## `BaseRungeKuttaIntegrator`
+
+Bases: `BaseIntegrator`
+
+Abstract base class for explicit Runge-Kutta ODE integrators.
+
+Subclasses define a Butcher tableau via the abstract properties `tableau_a`, `tableau_b`, and `tableau_c` and automatically inherit generic stepping and integration logic.
+
+For an \\(s\\)-stage explicit RK method the update reads
+
+\\\[ k\_i = f\\!\\bigl(x + h \\sum\_{j=0}^{i-1} a\_{ij}\\,k\_j,\\; t + c\_i\\,h\\bigr), \\quad i = 0,\\ldots,s{-}1 \\\]
+
+\\\[ x\_{n+1} = x\_n + h \\sum\_{i=0}^{s-1} b\_i\\,k\_i \\\]
+
+**Adaptive step-size control** is available automatically for subclasses that define `error_weights` and `order`. When `adaptive=True` is passed to `integrate` (or left as `None` for auto-detection), the integrator uses an embedded error pair to control the step size.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `device` | `Optional[device]` | Device for computations. | `None` |
+| `dtype` | `Optional[dtype]` | Data type for computations. | `None` |
+| `atol` | `float` | Absolute tolerance for adaptive stepping. | `1e-06` |
+| `rtol` | `float` | Relative tolerance for adaptive stepping. | `0.001` |
+| `max_steps` | `int` | Maximum number of steps (accepted + rejected) before raising `RuntimeError`. | `10000` |
+| `safety` | `float` | Safety factor for step-size adjustment (\< 1). | `0.9` |
+| `min_factor` | `float` | Minimum step-size shrink factor. | `0.2` |
+| `max_factor` | `float` | Maximum step-size growth factor. | `10.0` |
+| `max_step_size` | `float` | Maximum absolute step size allowed during adaptive integration. Defaults to `inf` (no limit). | `float('inf')` |
+| `norm` | `Optional[Callable[[Tensor], Tensor]]` | Callable `norm(tensor) -> scalar` used to measure the local error. Defaults to the RMS norm \\(\\sqrt{\\mathrm{mean}(x^2)}\\). | `None` |
+
+> [!NOTE]
+>
+> **Example**
+>
+> Python
+>
+> ```python
+> from torchebm.core import BaseRungeKuttaIntegrator
+> import torch
+>
+> class MidpointIntegrator(BaseRungeKuttaIntegrator):
+>     @property
+>     def tableau_a(self):
+>         return ((), (0.5,))
+>
+>     @property
+>     def tableau_b(self):
+>         return (0.0, 1.0)
+>
+>     @property
+>     def tableau_c(self):
+>         return (0.0, 0.5)
+>
+> integrator = MidpointIntegrator()
+> state = {"x": torch.randn(100, 2)}
+> drift = lambda x, t: -x
+> result = integrator.step(state, step_size=0.01, drift=drift)
+> ```
+
+### `error_weights`
+
+Error estimation weights \\(e\_i = b\_i - \\hat{b}\_i\\).
+
+Return `None` (the default) for methods without an embedded pair. For FSAL methods the tuple has `n_stages + 1` entries; for non-FSAL methods it has `n_stages` entries.
+
+### `fsal`
+
+Whether the method has the First Same As Last property.
+
+When `True` the integrator evaluates one extra stage at the accepted solution and reuses it as the first stage of the next step, saving one drift evaluation per accepted step.
+
+### `n_stages`
+
+Number of stages *s* in the method.
+
+### `order`
+
+Order *p* of the higher-order solution.
+
+Used in the step-size control exponent \\(-1/p\\). Return `None` (the default) for methods without adaptive support.
+
+### `tableau_a`
+
+Lower-triangular RK matrix \\(a\_{ij}\\).
+
+`tableau_a[i]` contains coefficients \\(a\_{i0}, \\ldots, a\_{i,i-1}\\) for explicit methods; for diagonally-implicit (DIRK) methods the row extends to \\(a\_{ii}\\) (length `i+1`). A stage with non-zero diagonal entry `a[i, i]` is solved by Picard iteration in `_evaluate_stages`. The first row is the empty tuple `()` for explicit methods.
+
+### `tableau_b`
+
+Weights \\(b\_i\\) used to combine stages into the final update.
+
+### `tableau_c`
+
+Nodes \\(c\_i\\): time-fraction offsets for each stage evaluation.
+
+### `integrate(state, step_size, n_steps, *, drift=None, t=None, adaptive=None, inference_mode=False)`
+
+Integrate the state over a time interval (ODE).
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `state` | `Dict[str, Tensor]` | Mapping with key `"x"` holding the position tensor. | *required* |
+| `step_size` | `Tensor` | Uniform step size (fixed mode) or initial step size (adaptive mode). | *required* |
+| `n_steps` | `int` | Number of integration steps (fixed mode) or, together with `step_size`, defines the integration interval when `t` is `None`. | *required* |
+| `drift` | `Optional[Callable[[Tensor, Tensor], Tensor]]` | Explicit drift callable `f(x, t)`. | `None` |
+| `t` | `Optional[Tensor]` | 1-D time grid. Built from `step_size` when `None`. In adaptive mode only `t[0]` and `t[-1]` are used. | `None` |
+| `adaptive` | `Optional[bool]` | `True` for adaptive step-size control, `False` for fixed-step. When `None` (default) adaptive mode is used automatically if `error_weights` is defined. | `None` |
+| `inference_mode` | `bool` | When `True`, wraps computation in `torch.inference_mode()` for faster execution without gradient tracking. | `False` |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Dict[str, Tensor]` | Updated state dict `{"x": x_final}`. |
+
+### `step(state, step_size, *, drift=None, t=None)`
+
+Advance the state by one deterministic RK step.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `state` | `Dict[str, Tensor]` | Mapping containing `"x"` position tensor. | *required* |
+| `step_size` | `Tensor` | Step size for the integration. | *required* |
+| `drift` | `Optional[Callable[[Tensor, Tensor], Tensor]]` | Explicit drift callable `f(x, t)`. | `None` |
+| `t` | `Optional[Tensor]` | Current time tensor (batch,). | `None` |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Dict[str, Tensor]` | Updated state dict `{"x": x_new}`. |
+
+## `BaseSDERungeKuttaIntegrator`
+
+Bases: `BaseRungeKuttaIntegrator`
+
+Runge-Kutta integrator with additive SDE noise.
+
+Extends `BaseRungeKuttaIntegrator` to solve Ito SDEs of the form
+
+\\\[ \\mathrm{d}x = f(x,t)\\,\\mathrm{d}t + \\sqrt{2D(x,t)}\\,\\mathrm{d}W\_t \\\]
+
+The stochastic term is applied as an Euler-order additive correction after the deterministic RK update:
+
+\\\[ x\_{n+1} = \\underbrace{x\_n + h \\sum\_{i} b\_i\\,k\_i}\_{\\text{RK update}} + \\sqrt{2\\,D(x\_n, t\_n)}\\,\\Delta W\_n \\\]
+
+Because the noise is added independently of the RK stages, the strong convergence order is \\(0.5\\) (Euler--Maruyama level) regardless of the underlying RK scheme order. The higher-order RK tableau improves only the deterministic component.
+
+When `diffusion` is omitted the integrator reduces to its parent ODE behaviour.
+
+### `integrate(state, step_size, n_steps, *, drift=None, diffusion=None, noise_scale=None, t=None, adaptive=None, inference_mode=False, generator=None)`
+
+Integrate the state over a time interval (ODE or SDE).
+
+When `diffusion` or `noise_scale` is provided the integration uses fixed-step SDE mode. Adaptive step-size control is available only for the ODE case (no diffusion).
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `state` | `Dict[str, Tensor]` | Mapping with key `"x"`. | *required* |
+| `step_size` | `Tensor` | Step size (fixed) or initial step size (adaptive). | *required* |
+| `n_steps` | `int` | Number of integration steps. | *required* |
+| `drift` | `Optional[Callable[[Tensor, Tensor], Tensor]]` | Explicit drift callable `f(x, t)`. | `None` |
+| `diffusion` | `Optional[Callable[[Tensor, Tensor], Tensor]]` | Time-dependent diffusion callable `D(x, t)`. | `None` |
+| `noise_scale` | `Optional[Tensor]` | Scalar whose square is used as \\(D\\) when `diffusion` is not given. | `None` |
+| `t` | `Optional[Tensor]` | 1-D time grid. | `None` |
+| `adaptive` | `Optional[bool]` | `True` for adaptive (ODE only), `False` for fixed. | `None` |
+| `inference_mode` | `bool` | When `True`, wraps computation in `torch.inference_mode()` for faster execution without gradient tracking. | `False` |
+| `generator` | `Optional[Generator]` | RNG for the Wiener noise on the SDE path; the global RNG when `None`. | `None` |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Dict[str, Tensor]` | Updated state dict `{"x": x_final}`. |
+
+### `step(state, step_size, *, drift=None, diffusion=None, noise=None, noise_scale=None, t=None, generator=None)`
+
+Advance the state by one RK step with optional SDE noise.
+
+The deterministic update uses the Butcher tableau defined by the subclass. When a diffusion coefficient is provided, additive Wiener noise is appended at Euler--Maruyama order (strong order \\(0.5\\)).
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `state` | `Dict[str, Tensor]` | Mapping containing `"x"` position tensor. | *required* |
+| `step_size` | `Tensor` | Step size for the integration. | *required* |
+| `drift` | `Optional[Callable[[Tensor, Tensor], Tensor]]` | Explicit drift callable `f(x, t)`. | `None` |
+| `diffusion` | `Optional[Tensor]` | Diffusion coefficient \\(D(x, t)\\) tensor. | `None` |
+| `noise` | `Optional[Tensor]` | Pre-sampled noise tensor. When `None`, standard normal noise is generated internally. | `None` |
+| `noise_scale` | `Optional[Tensor]` | Scalar whose square is used as \\(D\\) when `diffusion` is not given. | `None` |
+| `t` | `Optional[Tensor]` | Current time tensor (batch,). | `None` |
+| `generator` | `Optional[Generator]` | RNG for the internally generated Wiener noise; the global RNG when `None`. Ignored when `noise` is supplied. | `None` |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Dict[str, Tensor]` | Updated state dict `{"x": x_new}`. |
+
+## `BaseSampler`
+
+Bases: `Schedulable`, `TorchEBMModule`, `ABC`
+
+Abstract base class for samplers.
+
+The model is an argument of the call, as the function is for `torchdiffeq.odeint`:
+
+Python
+
+```python
+sampler = LangevinDynamics(step_size=0.1, noise_scale=1.0)
+x = sampler(model, x0, n_steps=100)
+```
+
+`forward` runs the sampler's updates with the model called as `model(x)` (`timestep_conditioned=False`) or `model(x, t)`, matching `model.prediction_type` to what the sampler consumes (`prediction_type`): equal types pass through, a tuple such as `("energy", "score")` is indexed, and an energy is differentiated into the score. A model without the attribute, or declaring `None`, is taken to output what the sampler consumes. Step sizes, noise scales and temperatures are `BaseScheduler` parameters set at construction, reset at every call and advanced once per step together with those of a `Schedulable` model such as `RepulsiveInteraction`; `FlowSampler` also accepts a custom time grid per call.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `model` | `Module` | Deprecated. Model sampled by `sample()`; pass the model to the call instead. | `None` |
+| `dtype` | `dtype` | The data type for computations. | `float32` |
+| `device` | `Optional[Union[str, device]]` | The device for computations. | `None` |
+
+**Sampling output contract**
+
+`sample(return_diagnostics=False)` → `Tensor`. `sample(return_diagnostics=True)` → `(Tensor, Dict[str, Tensor])` where the dict's keys are sampler-specific metric names and values have shape `[n_kept, ...]`. Standard keys (when produced):
+
+- `"mean"` (`[n_kept, *data_shape]`): batch-mean of `x` at each kept step.
+- `"var"` (`[n_kept, *data_shape]`): batch-variance of `x`.
+- `"energy"` (`[n_kept]`): batch-mean energy at each kept step.
+- `"acceptance_rate"` (`[n_kept]`): MH-acceptance fraction (HMC).
+
+When `thin > 1`, `n_kept = n_steps // thin`. Otherwise `n_kept = n_steps`.
+
+Each sampler's `sample()` docstring lists the keys it produces.
+
+### `forward(model, x, *, n_steps=50, generator=None, model_kwargs=None, return_trajectory=False)`
+
+Run `n_steps` updates of `model` from `x`.
+
+Runs on the device and dtype of `x`, under `torch.no_grad()`, with the schedulers reset at the start.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `model` | `Module` | Model called at every evaluation; see the class docstring for how its output is matched to the sampler. | *required* |
+| `x` | `Tensor` | Initial state of shape `(batch_size, *sample_shape)`. | *required* |
+| `n_steps` | `int` | Number of sampler updates. | `50` |
+| `generator` | `Optional[Generator]` | RNG for the sampler's noise; the global RNG when `None`. | `None` |
+| `model_kwargs` | `Optional[Dict[str, Any]]` | Conditioning arguments forwarded to the model at every evaluation. | `None` |
+| `return_trajectory` | `bool` | If True, return the state after every update, shape `(batch_size, n_steps, *sample_shape)`, instead of the final state. | `False` |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tensor` | The final state, or the trajectory. |
+
+Raises:
+
+| Type | Description |
+| --- | --- |
+| `ValueError` | If `model.prediction_type` cannot feed the sampler. |
+
+### `reset_schedulers(model=None)`
+
+Reset the schedulers of this sampler and of a `Schedulable` model.
+
+### `sample(x=None, dim=None, n_steps=100, n_samples=1, thin=1, return_trajectory=False, return_diagnostics=False, reset_schedulers=True, *, generator=None)`
+
+Run the sampling process.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `x` | `Optional[Tensor]` | Initial state. If `None`, samples from `N(0, I)`. | `None` |
+| `dim` | `Optional[Union[int, Tuple[int, ...]]]` | Dimension (int) or shape (tuple) of the state space, used when `x is None`. Samplers that can infer it from the model (the HMC family, via `model.mean`) accept `None`; otherwise a `ValueError` is raised. | `None` |
+| `n_steps` | `int` | Number of MCMC steps. | `100` |
+| `n_samples` | `int` | Number of parallel chains/samples. | `1` |
+| `thin` | `int` | Keep every `thin`-th sample. Final stored length is `n_steps // thin`. Must be `>= 1`. | `1` |
+| `return_trajectory` | `bool` | If True, return the full kept trajectory of shape `[n_samples, n_steps // thin, *data_shape]` instead of the final state. | `False` |
+| `return_diagnostics` | `bool` | If True, also return a `Dict[str, torch.Tensor]` of per-step metrics. See class docstring for the key contract. | `False` |
+| `reset_schedulers` | `bool` | If True (default), reset registered schedulers before sampling so each call starts from step 0. Pass False for lifetime schedules driven by an outer training loop. | `True` |
+| `generator` | `Optional[Generator]` | RNG for every draw this call makes (initial state, MCMC noise, accept/reject). `None` (default) uses the global RNG, reproducing the pre-existing behavior exactly. A generator is bound to the device it was created for, so it must match the sampler's device. In distributed runs, seed one generator per rank (e.g. `base_seed + rank`) to decorrelate chains. | `None` |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Union[Tensor, Tuple[Tensor, Dict[str, Tensor]]]` | Either a tensor of samples (or trajectory) of shape |
+| `Union[Tensor, Tuple[Tensor, Dict[str, Tensor]]]` | `[n_samples, *data_shape]` or `[n_samples, n_steps // thin, *data_shape]`, |
+| `Union[Tensor, Tuple[Tensor, Dict[str, Tensor]]]` | optionally paired with a diagnostics dict if `return_diagnostics=True`. |
+
+Raises:
+
+| Type | Description |
+| --- | --- |
+| `ValueError` | If `thin < 1`, or if `x` is `None` and `dim` is `None` for samplers that cannot infer the state shape. |
+
+### `step_schedulers(model=None)`
+
+Advance the schedulers of this sampler and of a `Schedulable` model.
+
+## `BaseScheduler`
+
+Bases: `ABC`
+
+Abstract base class for parameter schedulers.
+
+This class provides the foundation for all parameter scheduling strategies in TorchEBM. Schedulers are used to dynamically adjust parameters such as step sizes, noise scales, learning rates, and other hyperparameters during training or sampling processes.
+
+The scheduler maintains an internal step counter and computes parameter values based on the current step. Subclasses must implement the `_compute_value` method to define the specific scheduling strategy.
+
+> [!NOTE]
+>
+> **Mathematical Foundation**
+>
+> A scheduler defines a function \\(f: \\mathbb{N} \\to \\mathbb{R}\\) that maps step numbers to parameter values:
+>
+> \\\[v(t) = f(t)\\\]
+>
+> where \\(t\\) is the current step count and \\(v(t)\\) is the parameter value at step \\(t\\).
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `start_value` | `float` | Initial parameter value at step 0. | *required* |
+
+Attributes:
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `start_value` | `float` | The initial parameter value. |
+| `current_value` | `float` | The current parameter value. |
+| `step_count` | `int` | Number of steps taken since initialization or last reset. |
+
+> [!NOTE]
+>
+> **Creating a Custom Scheduler**
+>
+> Python
+>
+> ```python
+> class CustomScheduler(BaseScheduler):
+>     def __init__(self, start_value: float, factor: float):
+>         super().__init__(start_value)
+>         self.factor = factor
+>
+>     def _compute_value(self) -> float:
+>         return self.start_value * (self.factor ** self.step_count)
+>
+> scheduler = CustomScheduler(start_value=1.0, factor=0.9)
+> for i in range(5):
+>     value = scheduler.step()
+>     print(f"Step {i+1}: {value:.4f}")
+> ```
+
+> [!TIP]
+>
+> **State Management**
+>
+> Python
+>
+> ```python
+> scheduler = ExponentialDecayScheduler(start_value=0.1, decay_rate=0.95)
+> # Take some steps
+> for _ in range(10):
+>     scheduler.step()
+>
+> # Save state
+> state = scheduler.state_dict()
+>
+> # Reset and restore
+> scheduler.reset()
+> scheduler.load_state_dict(state)
+> ```
+
+### `__init__(start_value)`
+
+Initialize the base scheduler.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `start_value` | `float` | Initial parameter value. Must be a finite number. | *required* |
+
+Raises:
+
+| Type | Description |
+| --- | --- |
+| `TypeError` | If start\_value is not a float or int. |
+
+### `get_value()`
+
+Get the current parameter value without advancing the scheduler.
+
+This method returns the current parameter value without modifying the scheduler's internal state. Use this when you need to query the current value without stepping.
+
+Returns:
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `float` | `float` | The current parameter value. |
+
+> [!NOTE]
+>
+> **Query Current Value**
+>
+> Python
+>
+> ```python
+> scheduler = ConstantScheduler(start_value=0.5)
+> print(scheduler.get_value())  # 0.5
+> scheduler.step()
+> print(scheduler.get_value())  # 0.5 (still constant)
+> ```
+
+### `load_state_dict(state_dict)`
+
+Load the scheduler's state from a dictionary.
+
+This method restores the scheduler's internal state from a dictionary previously created by `state_dict()`. This is useful for resuming training or sampling from a checkpoint.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `state_dict` | `Dict[str, Any]` | Dictionary containing the scheduler state. Should be an object returned from a call to `state_dict()`. | *required* |
+
+> [!NOTE]
+>
+> **State Restoration**
+>
+> Python
+>
+> ```python
+> scheduler1 = LinearScheduler(start_value=1.0, end_value=0.0, n_steps=100)
+> for _ in range(25):
+>     scheduler1.step()
+> state = scheduler1.state_dict()
+>
+> scheduler2 = LinearScheduler(start_value=1.0, end_value=0.0, n_steps=100)
+> scheduler2.load_state_dict(state)
+> print(scheduler2.step_count)  # 25
+> ```
+
+### `reset()`
+
+Reset the scheduler to its initial state.
+
+This method resets both the step counter and current value to their initial states, effectively restarting the scheduling process.
+
+> [!NOTE]
+>
+> **Reset Example**
+>
+> Python
+>
+> ```python
+> scheduler = LinearScheduler(start_value=1.0, end_value=0.0, n_steps=10)
+> for _ in range(5):
+>     scheduler.step()
+> print(f"Before reset: step={scheduler.step_count}, value={scheduler.current_value}")
+> scheduler.reset()
+> print(f"After reset: step={scheduler.step_count}, value={scheduler.current_value}")
+> ```
+
+### `state_dict()`
+
+Return the state of the scheduler as a dictionary.
+
+This method returns a dictionary containing all the scheduler's internal state, which can be used to save and restore the scheduler's state.
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Dict[str, Any]` | Dict\[str, Any\]: Dictionary containing the scheduler's state. |
+
+> [!NOTE]
+>
+> **State Management**
+>
+> Python
+>
+> ```python
+> scheduler = CosineScheduler(start_value=1.0, end_value=0.0, n_steps=100)
+> for _ in range(50):
+>     scheduler.step()
+> state = scheduler.state_dict()
+> print(state['step_count'])  # 50
+> ```
+
+### `step()`
+
+Advance the scheduler by one step and return the new parameter value.
+
+This method increments the internal step counter and computes the new parameter value using the scheduler's strategy. The computed value becomes the new current value.
+
+Returns:
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `float` | `float` | The new parameter value after stepping. |
+
+> [!NOTE]
+>
+> **Basic Usage**
+>
+> Python
+>
+> ```python
+> scheduler = ExponentialDecayScheduler(start_value=1.0, decay_rate=0.9)
+> print(f"Initial: {scheduler.get_value()}")  # 1.0
+> print(f"Step 1: {scheduler.step()}")        # 0.9
+> print(f"Step 2: {scheduler.step()}")        # 0.81
+> ```
+
+## `BaseScoreMatching`
+
+Bases: `BaseLoss`
+
+Abstract base class for Score Matching based loss functions.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `model` | `BaseModel` | The energy-based model to be trained. | *required* |
+| `noise_scale` | `float` | The scale of noise for perturbation in denoising variants. | `0.01` |
+| `regularization_strength` | `float` | The coefficient for regularization terms. | `0.0` |
+| `use_autograd` | `bool` | If True, compute the score by differentiating `model` in place. If False, use the functional path: `torch.func.functional_call` on a hook-free module with the model's current parameters. The functional path is required when the model's parameters are sharded DTensors (e.g. FSDP2 `fully_shard`), whose forward/backward hooks cannot run the second-order backward score matching needs. | `True` |
+| `hutchinson_samples` | `int` | The number of random samples for Hutchinson's trick. | `1` |
+| `custom_regularization` | `Optional[Callable]` | An optional function for custom regularization. | `None` |
+| `functional_model` | `Optional[Module]` | Hook-free module used by the functional path in place of `model` for `functional_call`. Required when `model` holds FSDP-managed submodules (their hooks fire even under `functional_call`); pass an unwrapped instance of the same architecture. Ignored by the autograd path. Held as a structural template only: not registered as a submodule, its own parameters are never used. | `None` |
+
+### `functional_model`
+
+Template module for the functional score path (never trained).
+
+### `__repr__()`
+
+Return a string representation of the loss function.
+
+### `__str__()`
+
+Return a string representation of the loss function.
+
+### `add_regularization(loss, x, custom_reg_fn=None, reg_strength=None, model_kwargs=None)`
+
+Adds regularization terms to the loss.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `loss` | `Tensor` | The current loss value. | *required* |
+| `x` | `Tensor` | The input tensor. | *required* |
+| `custom_reg_fn` | `Optional[Callable]` | An optional custom regularization function. | `None` |
+| `reg_strength` | `Optional[float]` | An optional regularization strength. | `None` |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tensor` | torch.Tensor: The loss with the regularization term added. |
+
+### `compute_loss(x, *args, **kwargs)`
+
+Computes the specific score matching loss variant.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `x` | `Tensor` | Input data tensor. | *required* |
+| `*args` |  | Additional positional arguments. | `()` |
+| `**kwargs` |  | Additional keyword arguments. | `{}` |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tensor` | torch.Tensor: The specific score matching loss. |
+
+### `compute_score(x, noise=None, model_kwargs=None)`
+
+Computes the score function, \\(\\nabla\_x E(x)\\).
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `x` | `Tensor` | The input data tensor. | *required* |
+| `noise` | `Optional[Tensor]` | Optional noise tensor for perturbed variants. | `None` |
+| `model_kwargs` | `Optional[dict]` | Conditioning arguments forwarded to the model (e.g. class labels). This is the single funnel every score-matching variant routes its model call through, so passing it here conditions all variants. | `None` |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tensor` | torch.Tensor: The score function evaluated at `x` or `x + noise`. |
+
+### `forward(x, *args, **kwargs)`
+
+Computes the score matching loss given input data.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `x` | `Tensor` | Input data tensor. | *required* |
+| `*args` |  | Additional positional arguments. | `()` |
+| `**kwargs` |  | Additional keyword arguments. | `{}` |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tensor` | torch.Tensor: The computed score matching loss. |
+
+### `perturb_data(x, generator=None)`
+
+Perturbs the input data with Gaussian noise for denoising variants.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `x` | `Tensor` | Input data tensor. | *required* |
+| `generator` | `Optional[Generator]` | RNG for the Gaussian noise; the global RNG when `None`. | `None` |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tuple[Tensor, Tensor]` | Tuple\[torch.Tensor, torch.Tensor\]: A tuple containing the perturbed data and the noise that was added. |
+
+## `BaseSymplecticIntegrator`
+
+Bases: `BaseIntegrator`
+
+Base class for symplectic integrators of Hamiltonian dynamics.
+
+Symplectic integrators advance a phase-space state dict with keys `"x"` (position) and `"p"` (momentum) while preserving the symplectic form, which makes them time-reversible and suitable for Metropolis-Hastings proposals (HMC family). Two callback contracts exist, distinguished by the `separable` class attribute:
+
+- `separable = True`: separable Hamiltonians \\( H(x, p) = U(x) + K(p) \\). Subclasses take a `drift(x, t)` callable (\\( = -\\nabla\_x U \\)) and an optional `mass` term (`LeapfrogIntegrator`).
+- `separable = False`: general non-separable Hamiltonians. Subclasses take `force(x, p, t)` and `velocity(x, p, t)` callables (`GeneralisedLeapfrogIntegrator`).
+
+Subclass `integrate` implementations must honor `inference_mode=True` by re-entering themselves under `torch.inference_mode()`.
+
+Attributes:
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `separable` | `bool` | Whether the integrator assumes a separable Hamiltonian. |
+| `_SAFE_CLAMP` | `float` | Magnitude bound applied to forces/state in safe mode. |
+
+## `BoothModel`
+
+Bases: `AnalyticModel`
+
+Energy-based model for the two-dimensional Booth function.
+
+## `ConstantScheduler`
+
+Bases: `BaseScheduler`
+
+Scheduler that maintains a constant parameter value.
+
+This scheduler returns the same value at every step, effectively providing no scheduling. It's useful as a baseline or when you want to disable scheduling for certain parameters while keeping the scheduler interface.
+
+> [!NOTE]
+>
+> **Mathematical Formula**
+>
+> \\\[v(t) = v\_0 \\text{ for all } t \\geq 0\\\]
+>
+> where \\(v\_0\\) is the start\_value.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `start_value` | `float` | The constant value to maintain. | *required* |
+
+> [!NOTE]
+>
+> **Basic Usage**
+>
+> Python
+>
+> ```python
+> scheduler = ConstantScheduler(start_value=0.01)
+> for i in range(5):
+>     value = scheduler.step()
+>     print(f"Step {i+1}: {value}")  # Always prints 0.01
+> ```
+
+> [!TIP]
+>
+> **Using with Samplers**
+>
+> Python
+>
+> ```python
+> from torchebm.samplers import LangevinDynamics
+> constant_step = ConstantScheduler(start_value=0.05)
+> sampler = LangevinDynamics(
+>     energy_function=energy_fn,
+>     step_size=constant_step,
+>     noise_scale=0.1
+> )
+> ```
+
+## `CosineScheduler`
+
+Bases: `BaseScheduler`
+
+Scheduler with cosine annealing.
+
+This scheduler implements cosine annealing, which provides a smooth transition from the start value to the end value following a cosine curve. Cosine annealing is popular in deep learning as it provides fast initial decay followed by slower decay, which can help with convergence.
+
+> [!NOTE]
+>
+> **Mathematical Formula**
+>
+> \\\[v(t) = \\begin{cases} v\_{end} + (v\_0 - v\_{end}) \\times \\frac{1 + \\cos(\\pi t/T)}{2}, & \\text{if } t \< T \\\\ v\_{end}, & \\text{if } t \\geq T \\end{cases}\\\]
+>
+> where:
+>
+> - \\(v\_0\\) is the start\_value
+> - \\(v\_{end}\\) is the end\_value
+> - \\(T\\) is n\_steps
+> - \\(t\\) is the current step count
+
+> [!NOTE]
+>
+> **Cosine Curve Properties**
+>
+> The cosine function creates a smooth S-shaped curve that starts with rapid decay and gradually slows down as it approaches the end value.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `start_value` | `float` | Starting parameter value. | *required* |
+| `end_value` | `float` | Target parameter value. | *required* |
+| `n_steps` | `int` | Number of steps to reach the final value. | *required* |
+
+Raises:
+
+| Type | Description |
+| --- | --- |
+| `ValueError` | If n\_steps is not positive. |
+
+> [!NOTE]
+>
+> **Step Size Annealing**
+>
+> Python
+>
+> ```python
+> scheduler = CosineScheduler(start_value=0.1, end_value=0.001, n_steps=100)
+> values = []
+> for i in range(10):
+>     value = scheduler.step()
+>     values.append(value)
+>     if i < 3:  # Show first few values
+>         print(f"Step {i+1}: {value:.6f}")
+> # Shows smooth decay: 0.099951, 0.099606, 0.098866, ...
+> ```
+
+> [!TIP]
+>
+> **Learning Rate Scheduling**
+>
+> Python
+>
+> ```python
+> lr_scheduler = CosineScheduler(
+>     start_value=0.01, end_value=0.0001, n_steps=1000
+> )
+> # In training loop
+> for epoch in range(1000):
+>     lr = lr_scheduler.step()
+>     # Update optimizer learning rate
+> ```
+
+> [!NOTE]
+>
+> **Noise Scale Annealing**
+>
+> Python
+>
+> ```python
+> noise_scheduler = CosineScheduler(
+>     start_value=1.0, end_value=0.01, n_steps=500
+> )
+> sampler = LangevinDynamics(
+>     energy_function=energy_fn,
+>     step_size=0.01,
+>     noise_scale=noise_scheduler
+> )
+> ```
+
+### `__init__(start_value, end_value, n_steps)`
+
+Initialize the cosine scheduler.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `start_value` | `float` | Starting parameter value. | *required* |
+| `end_value` | `float` | Target parameter value. | *required* |
+| `n_steps` | `int` | Number of steps to reach the final value. | *required* |
+
+Raises:
+
+| Type | Description |
+| --- | --- |
+| `ValueError` | If n\_steps is not positive. |
+
+## `CouplingResult`
+
+Result of a coupling.
+
+Iterates as the pair, so the idiomatic unpacking always works:
+
+Python
+
+```python
+x0, x1 = coupling(x0, x1)
+```
+
+Extra information rides as attributes and is never part of the iteration, so appending optional fields can never break unpacking. Consumers that need extras access them by name:
+
+Python
+
+```python
+res = coupling(x0, x1)
+x0, x1 = res
+if res.weights is not None:
+    ...  # per-pair importance weights (unbalanced / reweighted OT)
+```
+
+> [!NOTE]
+>
+> `tuple(result)` and `list(result)` yield the pair only; extras are attribute-access. Future extras (e.g. transport plans, alignment transforms) are appended as `Optional[...] = None` fields.
+
+Attributes:
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `x0` | `Tensor` | Source samples of shape (batch\_size, ...). |
+| `x1` | `Tensor` | Target samples of shape (batch\_size, ...). |
+| `weights` | `Optional[Tensor]` | Optional per-pair weights of shape (batch\_size,). `None` means uniform. Produced by unbalanced/reweighted couplings; weight-aware consumers use them as importance weights. |
+
+## `DoubleWellModel`
+
+Bases: `AnalyticModel`
+
+Energy-based model for a double-well potential.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `barrier_height` | `float` | The height of the energy barrier between the wells. | `2.0` |
+| `b` | `float` | The position of the wells (default is 1.0, creating wells at ±1). | `1.0` |
+
+## `ExponentialDecayScheduler`
+
+Bases: `BaseScheduler`
+
+Scheduler with exponential decay.
+
+This scheduler implements exponential decay of the parameter value according to: \\(v(t) = \\max(v\_{min}, v\_0 \\times \\gamma^t)\\)
+
+Exponential decay is commonly used for step sizes in optimization and sampling algorithms, as it provides rapid initial decay that slows down over time, allowing for both exploration and convergence.
+
+> [!NOTE]
+>
+> **Mathematical Formula**
+>
+> \\\[v(t) = \\max(v\_{min}, v\_0 \\times \\gamma^t)\\\]
+>
+> where:
+>
+> - \\(v\_0\\) is the start\_value
+> - \\(\\gamma\\) is the decay\_rate \\((0 \< \\gamma \\leq 1)\\)
+> - \\(t\\) is the step count
+> - \\(v\_{min}\\) is the min\_value (lower bound)
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `start_value` | `float` | Initial parameter value. | *required* |
+| `decay_rate` | `float` | Decay factor applied at each step. Must be in (0, 1\]. | *required* |
+| `min_value` | `float` | Minimum value to clamp the result. Defaults to 0.0. | `0.0` |
+
+Raises:
+
+| Type | Description |
+| --- | --- |
+| `ValueError` | If decay\_rate is not in (0, 1\] or min\_value is negative. |
+
+> [!NOTE]
+>
+> **Basic Exponential Decay**
+>
+> Python
+>
+> ```python
+> scheduler = ExponentialDecayScheduler(
+>     start_value=1.0, decay_rate=0.9, min_value=0.01
+> )
+> for i in range(5):
+>     value = scheduler.step()
+>     print(f"Step {i+1}: {value:.4f}")
+> # Output: 0.9000, 0.8100, 0.7290, 0.6561, 0.5905
+> ```
+
+> [!TIP]
+>
+> **Training Loop Integration**
+>
+> Python
+>
+> ```python
+> step_scheduler = ExponentialDecayScheduler(
+>     start_value=0.1, decay_rate=0.995, min_value=0.001
+> )
+> # In training loop
+> for epoch in range(1000):
+>     current_step_size = step_scheduler.step()
+>     # Use current_step_size in your algorithm
+> ```
+
+> [!NOTE]
+>
+> **Decay Rate Selection**
+>
+> - **Aggressive decay**: Use smaller decay\_rate (e.g., 0.5)
+> - **Gentle decay**: Use larger decay\_rate (e.g., 0.99)
+>
+> Python
+>
+> ```python
+> # Aggressive decay
+> aggressive = ExponentialDecayScheduler(start_value=1.0, decay_rate=0.5)
+> # Gentle decay
+> gentle = ExponentialDecayScheduler(start_value=1.0, decay_rate=0.99)
+> ```
+
+### `__init__(start_value, decay_rate, min_value=0.0)`
+
+Initialize the exponential decay scheduler.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `start_value` | `float` | Initial parameter value. | *required* |
+| `decay_rate` | `float` | Decay factor applied at each step. Must be in (0, 1\]. | *required* |
+| `min_value` | `float` | Minimum value to clamp the result. Defaults to 0.0. | `0.0` |
+
+Raises:
+
+| Type | Description |
+| --- | --- |
+| `ValueError` | If decay\_rate is not in (0, 1\] or min\_value is negative. |
+
+## `GaussianModel`
+
+Bases: `AnalyticModel`
+
+Energy-based model for a Gaussian distribution.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `mean` | `Tensor` | The mean vector (μ) of the Gaussian distribution. | *required* |
+| `cov` | `Tensor` | The covariance matrix (Σ) of the Gaussian distribution. | *required* |
+
+## `HarmonicModel`
+
+Bases: `AnalyticModel`
+
+Energy-based model for a harmonic oscillator.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `k` | `float` | The spring constant. | `1.0` |
+
+## `HimmelblauModel`
+
+Bases: `AnalyticModel`
+
+Energy-based model for the two-dimensional Himmelblau function.
+
+## `LinearScheduler`
+
+Bases: `BaseScheduler`
+
+Scheduler with linear interpolation between start and end values.
+
+This scheduler linearly interpolates between a start value and an end value over a specified number of steps. After reaching the end value, it remains constant. Linear scheduling is useful when you want predictable, uniform changes in parameter values.
+
+> [!NOTE]
+>
+> **Mathematical Formula**
+>
+> \\\[v(t) = \\begin{cases} v\_0 + (v\_{end} - v\_0) \\times \\frac{t}{T}, & \\text{if } t \< T \\\\ v\_{end}, & \\text{if } t \\geq T \\end{cases}\\\]
+>
+> where:
+>
+> - \\(v\_0\\) is the start\_value
+> - \\(v\_{end}\\) is the end\_value
+> - \\(T\\) is n\_steps
+> - \\(t\\) is the current step count
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `start_value` | `float` | Starting parameter value. | *required* |
+| `end_value` | `float` | Target parameter value. | *required* |
+| `n_steps` | `int` | Number of steps to reach the final value. | *required* |
+
+Raises:
+
+| Type | Description |
+| --- | --- |
+| `ValueError` | If n\_steps is not positive. |
+
+> [!NOTE]
+>
+> **Linear Decay**
+>
+> Python
+>
+> ```python
+> scheduler = LinearScheduler(start_value=1.0, end_value=0.0, n_steps=5)
+> for i in range(7):  # Go beyond n_steps to see clamping
+>     value = scheduler.step()
+>     print(f"Step {i+1}: {value:.2f}")
+> # Output: 0.80, 0.60, 0.40, 0.20, 0.00, 0.00, 0.00
+> ```
+
+> [!TIP]
+>
+> **Warmup Strategy**
+>
+> Python
+>
+> ```python
+> warmup_scheduler = LinearScheduler(
+>     start_value=0.0, end_value=0.1, n_steps=100
+> )
+> # Use for learning rate warmup
+> for epoch in range(100):
+>     lr = warmup_scheduler.step()
+>     # Set learning rate in optimizer
+> ```
+
+> [!NOTE]
+>
+> **MCMC Integration**
+>
+> Python
+>
+> ```python
+> step_scheduler = LinearScheduler(
+>     start_value=0.1, end_value=0.001, n_steps=1000
+> )
+> # Use in MCMC sampler
+> sampler = LangevinDynamics(
+>     energy_function=energy_fn,
+>     step_size=step_scheduler
+> )
+> ```
+
+### `__init__(start_value, end_value, n_steps)`
+
+Initialize the linear scheduler.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `start_value` | `float` | Starting parameter value. | *required* |
+| `end_value` | `float` | Target parameter value. | *required* |
+| `n_steps` | `int` | Number of steps to reach the final value. | *required* |
+
+Raises:
+
+| Type | Description |
+| --- | --- |
+| `ValueError` | If n\_steps is not positive. |
+
+## `MultiStepScheduler`
+
+Bases: `BaseScheduler`
+
+Scheduler that reduces the parameter value at specific milestone steps.
+
+This scheduler maintains the current value until reaching predefined milestone steps, at which point it multiplies the value by a decay factor (gamma). This creates a step-wise decay pattern commonly used in learning rate scheduling.
+
+> [!NOTE]
+>
+> **Mathematical Formula**
+>
+> \\\[v(t) = v\_0 \\times \\gamma^k\\\]
+>
+> where:
+>
+> - \\(v\_0\\) is the start\_value
+> - \\(\\gamma\\) is the gamma decay factor
+> - \\(k\\) is the number of milestones that have been reached by step \\(t\\)
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `start_value` | `float` | Initial parameter value. | *required* |
+| `milestones` | `List[int]` | List of step numbers at which to apply decay. Must be positive and strictly increasing. | *required* |
+| `gamma` | `float` | Multiplicative factor for decay. Defaults to 0.1. | `0.1` |
+
+Raises:
+
+| Type | Description |
+| --- | --- |
+| `ValueError` | If milestones are not positive or not strictly increasing. |
+
+> [!NOTE]
+>
+> **Step-wise Learning Rate Decay**
+>
+> Python
+>
+> ```python
+> scheduler = MultiStepScheduler(
+>     start_value=0.1,
+>     milestones=[30, 60, 90],
+>     gamma=0.1
+> )
+> # Simulate training steps
+> for step in [0, 29, 30, 31, 59, 60, 61, 89, 90, 91]:
+>     if step > 0:
+>         scheduler.step_count = step
+>         value = scheduler._compute_value()
+>     else:
+>         value = scheduler.get_value()
+>     print(f"Step {step}: {value:.4f}")
+> # Output shows: 0.1 until step 30, then 0.01, then 0.001 at step 60, etc.
+> ```
+
+> [!TIP]
+>
+> **Different Decay Strategies**
+>
+> Python
+>
+> ```python
+> # Gentle decay
+> gentle_scheduler = MultiStepScheduler(
+>     start_value=1.0, milestones=[100, 200], gamma=0.5
+> )
+>
+> # Aggressive decay
+> aggressive_scheduler = MultiStepScheduler(
+>     start_value=1.0, milestones=[50, 100], gamma=0.01
+> )
+> ```
+
+> [!NOTE]
+>
+> **Training Loop Integration**
+>
+> Python
+>
+> ```python
+> step_scheduler = MultiStepScheduler(
+>     start_value=0.01,
+>     milestones=[500, 1000, 1500],
+>     gamma=0.2
+> )
+> # In training loop
+> for epoch in range(2000):
+>     current_step_size = step_scheduler.step()
+>     # Use current_step_size in your algorithm
+> ```
+
+### `__init__(start_value, milestones, gamma=0.1)`
+
+Initialize the multi-step scheduler.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `start_value` | `float` | Initial parameter value. | *required* |
+| `milestones` | `List[int]` | List of step numbers at which to apply decay. Must be positive and strictly increasing. | *required* |
+| `gamma` | `float` | Multiplicative factor for decay. Defaults to 0.1. | `0.1` |
+
+Raises:
+
+| Type | Description |
+| --- | --- |
+| `ValueError` | If milestones are not positive or not strictly increasing. |
+
+## `RastriginModel`
+
+Bases: `AnalyticModel`
+
+Energy-based model for the Rastrigin function.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `a` | `float` | The `a` parameter of the Rastrigin function. | `10.0` |
+
+## `RosenbrockModel`
+
+Bases: `AnalyticModel`
+
+Energy-based model for the Rosenbrock function.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `a` | `float` | The `a` parameter of the Rosenbrock function. | `1.0` |
+| `b` | `float` | The `b` parameter of the Rosenbrock function. | `100.0` |
+
+## `Schedulable`
+
+Mixin: add scheduler registration + recursive stepping.
+
+Use alongside `TorchEBMModule` (or any `nn.Module` subclass). The host's MRO must invoke `super().__init__()` so this mixin can initialize the scheduler dict on construction.
+
+### `register_scheduler(name, scheduler)`
+
+Register a scheduler under `name`. Replaces any existing entry.
+
+### `reset_schedulers()`
+
+Reset every scheduler in this module subtree to step 0.
+
+### `step_schedulers()`
+
+Advance every scheduler in this module subtree by one step.
+
+## `StyblinskiTangModel`
+
+Bases: `AnalyticModel`
+
+Energy-based model for the Styblinski-Tang function.
+
+## `TemperatureScheduler`
+
+Bases: `BaseScheduler`
+
+Piecewise-linear temperature schedule \\(\\epsilon(t)\\) for two-regime sampling.
+
+Implements the Energy Matching temperature profile (Balcerak et al., 2025, arXiv:2504.10612): zero temperature during the transport regime, a linear ramp near the data, and a constant Boltzmann temperature afterwards.
+
+> [!NOTE]
+>
+> **Mathematical Formula**
+>
+> \\\[\\epsilon(t) = \\begin{cases} 0, & \\text{if } t \< \\tau^\* \\\\ \\epsilon\_{max} \\frac{t - \\tau^\*}{1 - \\tau^\*}, & \\text{if } \\tau^\* \\leq t \< 1 \\\\ \\epsilon\_{max}, & \\text{if } t \\geq 1 \\end{cases}\\\]
+>
+> The scheduler maps its step count to virtual time \\(t = t\_{start} + (t\_{end} - t\_{start}) \\min(n, N)/N\\) where \\(N\\) is `n_steps`, then returns \\(\\sqrt{\\epsilon(t)}\\) (default) or \\(\\epsilon(t)\\).
+
+With `sqrt=True` the returned value can be passed as the `noise_scale` of `LangevinDynamics`: the integrator noise is `noise_scale * sqrt(2 * step_size)`, so the update noise becomes the paper's \\(\\sqrt{2 \\epsilon(t) \\Delta t}\\, \\eta\\). Use `sqrt=False` for the raw temperature (e.g. as an interaction strength or for logging).
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `epsilon_max` | `float` | Plateau temperature \\(\\epsilon\_{max}\\). Must be \>= 0. | *required* |
+| `tau_star` | `float` | Transport/diffusion switch time \\(\\tau^\*\\) in \[0, 1). | `0.8` |
+| `n_steps` | `int` | Steps from `t_start` to `t_end`; the end value is kept afterwards. | `200` |
+| `t_start` | `float` | Virtual time at step 0. | `0.0` |
+| `t_end` | `float` | Virtual time at step `n_steps`. May exceed 1 for equilibration (e.g. inference with total time \\(T \> 1\\)). | `1.0` |
+| `sqrt` | `bool` | Return \\(\\sqrt{\\epsilon(t)}\\) if True (noise\_scale semantics), else \\(\\epsilon(t)\\). | `True` |
+
+Raises:
+
+| Type | Description |
+| --- | --- |
+| `ValueError` | If `epsilon_max < 0`, `tau_star` not in \[0, 1), `n_steps <= 0`, or `t_end < t_start`. |
+
+> [!NOTE]
+>
+> **Energy Matching generation (one SDE pass)**
+>
+> \\(T = 3.25\\) with \\(dt = 0.01\\) gives 325 steps: noise-free below \\(\\tau^\*\\), Langevin above.
+>
+> Python
+>
+> ```python
+> from torchebm.core import TemperatureScheduler
+> from torchebm.samplers import LangevinDynamics
+>
+> temp = TemperatureScheduler(
+>     epsilon_max=0.15, tau_star=0.8, n_steps=325, t_end=3.25
+> )
+> sampler = LangevinDynamics(step_size=0.01, noise_scale=temp)
+> samples = sampler(model, torch.randn(1000, 2), n_steps=325)
+> ```
+
+### `__init__(epsilon_max, tau_star=0.8, n_steps=200, t_start=0.0, t_end=1.0, sqrt=True)`
+
+Initialize the temperature scheduler.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `epsilon_max` | `float` | Plateau temperature. Must be \>= 0. | *required* |
+| `tau_star` | `float` | Switch time in \[0, 1). | `0.8` |
+| `n_steps` | `int` | Steps from `t_start` to `t_end`. | `200` |
+| `t_start` | `float` | Virtual time at step 0. | `0.0` |
+| `t_end` | `float` | Virtual time at step `n_steps`. | `1.0` |
+| `sqrt` | `bool` | Return sqrt(epsilon) if True, else epsilon. | `True` |
+
+Raises:
+
+| Type | Description |
+| --- | --- |
+| `ValueError` | On invalid arguments (see class docstring). |
+
+### `epsilon_at(t)`
+
+Evaluate the raw temperature \\(\\epsilon(t)\\) at one or more virtual times.
+
+## `TorchEBMModule`
+
+Bases: `Module`
+
+Base `nn.Module` with cached, parameter-derived device/dtype access.
+
+### `autocast_context()`
+
+Return an autocast context if mixed precision is enabled, else `nullcontext`.
+
+### `setup_mixed_precision(use_mixed_precision, amp_dtype=torch.float16)`
+
+Configure autocast for `autocast_context()`.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `use_mixed_precision` | `bool` | Enable autocast. | *required* |
+| `amp_dtype` | `dtype` | Autocast dtype (`torch.float16` default, `torch.bfloat16` supported). | `float16` |
+
+## `WarmupScheduler`
+
+Bases: `BaseScheduler`
+
+Scheduler that combines linear warmup with another scheduler.
+
+This scheduler implements a two-phase approach: first, it linearly increases the parameter value from a small initial value to the target value over a warmup period, then it follows the schedule defined by the main scheduler. Warmup is commonly used in deep learning to stabilize training in the initial phases.
+
+> [!NOTE]
+>
+> **Mathematical Formula**
+>
+> \\\[v(t) = \\begin{cases} v\_{init} + (v\_{target} - v\_{init}) \\times \\frac{t}{T\_{warmup}}, & \\text{if } t \< T\_{warmup} \\\\ \\text{main\\\_scheduler}(t - T\_{warmup}), & \\text{if } t \\geq T\_{warmup} \\end{cases}\\\]
+>
+> where:
+>
+> - \\(v\_{init} = v\_{target} \\times \\text{warmup\\\_init\\\_factor}\\)
+> - \\(v\_{target}\\) is the main scheduler's start\_value
+> - \\(T\_{warmup}\\) is warmup\_steps
+> - \\(t\\) is the current step count
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `main_scheduler` | `BaseScheduler` | The scheduler to use after warmup. | *required* |
+| `warmup_steps` | `int` | Number of warmup steps. | *required* |
+| `warmup_init_factor` | `float` | Factor to determine initial warmup value. Defaults to 0.01. | `0.01` |
+
+> [!NOTE]
+>
+> **Learning Rate Warmup + Cosine Annealing**
+>
+> Python
+>
+> ```python
+> main_scheduler = CosineScheduler(
+>     start_value=0.1, end_value=0.001, n_steps=1000
+> )
+> warmup_scheduler = WarmupScheduler(
+>     main_scheduler=main_scheduler,
+>     warmup_steps=100,
+>     warmup_init_factor=0.01
+> )
+>
+> # First 100 steps: linear warmup from 0.001 to 0.1
+> # Next 1000 steps: cosine annealing from 0.1 to 0.001
+> for i in range(10):
+>     value = warmup_scheduler.step()
+>     print(f"Warmup step {i+1}: {value:.6f}")
+> ```
+
+> [!TIP]
+>
+> **MCMC Sampling with Warmup**
+>
+> Python
+>
+> ```python
+> decay_scheduler = ExponentialDecayScheduler(
+>     start_value=0.05, decay_rate=0.999, min_value=0.001
+> )
+> step_scheduler = WarmupScheduler(
+>     main_scheduler=decay_scheduler,
+>     warmup_steps=50,
+>     warmup_init_factor=0.1
+> )
+>
+> sampler = LangevinDynamics(
+>     energy_function=energy_fn,
+>     step_size=step_scheduler
+> )
+> ```
+
+> [!NOTE]
+>
+> **Noise Scale Warmup**
+>
+> Python
+>
+> ```python
+> linear_scheduler = LinearScheduler(
+>     start_value=1.0, end_value=0.01, n_steps=500
+> )
+> noise_scheduler = WarmupScheduler(
+>     main_scheduler=linear_scheduler,
+>     warmup_steps=25,
+>     warmup_init_factor=0.05
+> )
+> ```
+
+### `__init__(main_scheduler, warmup_steps, warmup_init_factor=0.01)`
+
+Initialize the warmup scheduler.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `main_scheduler` | `BaseScheduler` | The scheduler to use after warmup. | *required* |
+| `warmup_steps` | `int` | Number of warmup steps. | *required* |
+| `warmup_init_factor` | `float` | Factor to determine initial warmup value. The initial value will be main\_scheduler.start\_value \* warmup\_init\_factor. Defaults to 0.01. | `0.01` |
+
+### `step()`
+
+Advance one step, driving the main scheduler in lockstep post-warmup.
+
+## `expand_t_like_x(t, x)`
+
+Expand time tensor to match spatial dimensions of x.
+
+Parameters:
+
+| Name | Type | Description | Default |
+| --- | --- | --- | --- |
+| `t` | `Tensor` | Time tensor of shape (batch\_size,). | *required* |
+| `x` | `Tensor` | Reference tensor of shape (batch\_size, ...). | *required* |
+
+Returns:
+
+| Type | Description |
+| --- | --- |
+| `Tensor` | Time tensor expanded to shape (batch\_size, 1, 1, ...). |
+
+## `warn_once(key, message, category=DeprecationWarning, stacklevel=3)`
+
+Emit a warning at most once per process, keyed by `key`.
+
+Deprecation paths on hot code (per-step sampler loops, per-batch losses) must not call `warnings.warn` every iteration: even when the filter shows a warning only once, the per-call filter processing adds avoidable overhead. This guard skips the call entirely after the first hit.
+
+# `torchebm.samplers`
+
+Sampling algorithms for energy-based models and generative models.
+
+Includes: - MCMC samplers (Langevin dynamics, HMC) for energy-based models - Gradient-based optimization samplers for energy minimization - Flow/diffusion samplers for trained generative models
+
+Modules:
+
+| Name | Description |
+| --- | --- |
+| `flow` | Flow-based sampler for trained generative models. |
+| `flow_map` | Flow-map sampler for one-step and few-step generation. |
+| `gradient_descent` | Gradient-based optimization samplers. |
+| `hmc` | Hamiltonian Monte Carlo Sampler Module and Riemannian Manifold Hamiltonian Monte Carlo sampler. |
+| `langevin_dynamics` | Langevin Dynamics Sampler Module. |
+| `mixed_field` | Mixed-field sampler: transport to a threshold, then refinement. |
+
+# `torchebm.losses`
+
+Loss functions for training energy-based models and generative models.
+
+Modules:
+
+| Name | Description |
+| --- | --- |
+| `contrastive_divergence` | Contrastive Divergence Loss Module. |
+| `drifting` | Drifting loss for one-step generators. |
+| `energy_matching` | Energy Matching (EM) loss. |
+| `equilibrium_matching` | Equilibrium Matching (EqM) loss. |
+| `flow_map` | Flow-map losses for one-step and few-step generation. |
+| `flow_matching` | Flow Matching (FM) loss. |
+| `functional` | Loss functions on tensors, the `torch.nn.functional` counterpart of `torchebm.losses`. |
+| `loss_utils` | Utility functions for loss computations. |
+| `mixed_field_matching` | Mixed-field matching loss. |
+| `score_matching` | Score Matching Loss Module |
+| `stop_gradient` | Stop-gradient loss with a pluggable target. |
+| `w_flow` | W-Flow loss for one-step generators. |
+
+# `torchebm.interpolants`
+
+Stochastic interpolants for generative modeling.
+
+Interpolants define conditional probability paths between source (noise) and target (data) distributions, parameterized by schedules α(t) and σ(t).
+
+Modules:
+
+| Name | Description |
+| --- | --- |
+| `cosine` | Cosine interpolant (geodesic variance preserving). |
+| `interpolant_utils` |  |
+| `linear` | Linear interpolant (optimal transport interpolant). |
+| `variance_exploding` | Variance exploding interpolant (NCSN / VE-SDE schedule). |
+| `variance_preserving` | Variance preserving interpolant (DDPM-style schedule). |
+
+# `torchebm.couplings`
+
+Minibatch couplings for pairing source and target samples.
+
+A coupling reorders (or resamples) a minibatch of source samples \\(x\_0\\) against targets \\(x\_1\\) before interpolation, so that transport happens along efficient pairs (OT-CFM, rectified flow, Energy Matching warm-up).
+
+Couplings are lazy-loaded to avoid importing every submodule at package import time. Direct imports still work: `from torchebm.couplings import SinkhornCoupling`.
+
+Modules:
+
+| Name | Description |
+| --- | --- |
+| `coupling_utils` | Registry and resolver for minibatch couplings. |
+| `independent` | Independent (identity) coupling. |
+| `model_induced` | Model-induced couplings: pair \\((x\_0, \\Phi(x\_0))\\) from a learned map. |
+| `ot` | Minibatch optimal-transport couplings. |
+
+# `torchebm.integrators`
+
+Numerical integrators for ODEs, SDEs and Hamiltonian dynamics.
+
+Integrators are lazy-loaded to avoid importing all 8 submodules at package import time. Direct imports still work: `from torchebm.integrators import LeapfrogIntegrator`.
+
+Modules:
+
+| Name | Description |
+| --- | --- |
+| `adaptive_heun` | Adaptive Heun (Heun-Euler 2(1)) integrator with embedded error estimate. |
+| `bosh3` | Bogacki-Shampine 3(2) integrator with adaptive step-size control (FSAL). |
+| `dopri` | Dormand-Prince 5(4) integrator with optional adaptive step-size control. |
+| `euler_maruyama` | Euler-Maruyama and Backward (implicit) Euler-Maruyama integrators. |
+| `heun` | Heun (improved Euler) integrator. |
+| `integrator_utils` |  |
+| `leapfrog` | Symplectic leapfrog (Störmer-Verlet) integrator for Hamiltonian dynamics. |
+| `midpoint` | Explicit midpoint second-order Runge-Kutta integrator. |
+| `rk4` | Classical 4<sup>th</sup>-order Runge-Kutta integrator (fixed step). |
+
+# `torchebm.models`
+
+Neural network backbones, wrappers and their components.
+
+A backbone can be trained with different losses, a loss can train different backbones, and a sampler works with any model whose call signature matches. The layers the backbones are built from are in `torchebm.models.components`.
+
+Modules:
+
+| Name | Description |
+| --- | --- |
+| `backbone` | Internal machinery shared by the conditioned backbones. Not public API. |
+| `components` | Reusable neural network components for TorchEBM models. |
+| `dit` |  |
+| `functional` | Functional model operations. |
+| `mlp` |  |
+| `wrappers` |  |
+
+# `torchebm.datasets`
+
+Synthetic 2D datasets.
+
+Modules:
+
+| Name | Description |
+| --- | --- |
+| `generators` | Dataset Generators Module. |

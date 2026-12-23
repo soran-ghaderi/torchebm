@@ -1,0 +1,54 @@
+# TorchEBM
+
+> Simulation-free, GPU-first generative modeling in PyTorch: energy-based models, diffusion models, flow matching and one-step generators, with MCMC samplers, score matching, equilibrium matching and MeanFlow.
+
+TorchEBM is a PyTorch library for simulation-free, GPU-first generative
+modeling: energy-based models, diffusion, flow matching and one-step
+generators.
+The model is a scalar or vector field on data space,
+optionally time-indexed: a scalar energy whose gradient drives Langevin or
+Hamiltonian dynamics, or a vector field (a velocity, score, or noise
+prediction, time-conditioned or time-invariant) that an ODE or SDE integrates.
+A sampler turns the field into a process that generates samples from the data
+distribution; one-step generators regress generated samples onto targets
+computed from a field. The methods
+share the same components: a model, a probability path, a coupling, an
+objective, a sampler, and an integrator. TorchEBM implements them as
+composable, high-throughput PyTorch primitives, so simulation-free
+objectives (flow matching, equilibrium matching, denoising score matching)
+and sampling-based objectives (contrastive divergence with Langevin or HMC
+negatives) share one library. Losses take model outputs, and samplers take
+the model per call, sampler(model, x, n_steps=...). Schrödinger bridges
+and discrete or manifold data spaces are on the roadmap.
+
+Key components:
+- Samplers: LangevinDynamics, HamiltonianMonteCarlo, RiemannianManifoldHMC, GradientDescentSampler, NesterovSampler, FlowSampler, FlowMapSampler, MixedFieldSampler
+- Losses: ContrastiveDivergenceLoss, ScoreMatchingLoss, DenoisingScoreMatchingLoss, SlicedScoreMatchingLoss, EquilibriumMatchingLoss, MixedFieldMatchingLoss, FlowMatchingLoss, EnergyMatchingLoss, ShortcutLoss, MeanFlowLoss, DriftingLoss, WFlowLoss, StopGradientLoss
+- Integrators: EulerMaruyamaIntegrator, BackwardEulerMaruyamaIntegrator, HeunIntegrator, LeapfrogIntegrator, GeneralisedLeapfrogIntegrator, Dopri5Integrator, Dopri8Integrator, RK4Integrator, RK438Integrator, MidpointIntegrator, AdaptiveHeunIntegrator, Bosh3Integrator
+- Interpolants: LinearInterpolant, CosineInterpolant, VariancePreservingInterpolant, VarianceExplodingInterpolant
+- Couplings: CouplingResult, IndependentCoupling, ExactOTCoupling, SinkhornCoupling, GreedyCoupling, UnbalancedSinkhornCoupling
+- Datasets: GaussianMixtureDataset, EightGaussiansDataset, TwoMoonsDataset, SwissRollDataset, CircleDataset, CheckerboardDataset, PinwheelDataset, GridDataset
+- Models: DiT, MLP, ClassifierFreeGuidance, RepulsiveInteraction, MLPTimestepEmbedder, LabelEmbedder, ConvPatchEmbed2d, FeedForward, MultiheadSelfAttention, AdaLNZeroBlock, AdaLNZeroMLPBlock, AdaLNZeroLinearHead, AdaLNZeroPatchHead
+
+## Getting Started
+
+- [Home](<https://soran-ghaderi.github.io/torchebm/latest/index.md>): Main documentation page for TorchEBM
+- [Getting Started](<https://soran-ghaderi.github.io/torchebm/latest/getting_started/index.md>): Installation and first workflows
+- [FAQ](<https://soran-ghaderi.github.io/torchebm/latest/faq/index.md>): Scope, related libraries, choosing an objective, deprecations and common sampling problems
+
+## Concepts
+
+- [Concepts](<https://soran-ghaderi.github.io/torchebm/latest/concepts/index.md>): Energy-based and transport-based formulations, models and components
+- [Training](<https://soran-ghaderi.github.io/torchebm/latest/concepts/training/index.md>): Learning objectives, target construction and parameter updates
+- [Sampling](<https://soran-ghaderi.github.io/torchebm/latest/concepts/sampling/index.md>): Initial distributions, transition dynamics and numerical integration
+
+## API Reference
+
+- [core](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/core/index.md>): Core base classes
+- [samplers](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/samplers/index.md>): Sampling algorithms
+- [losses](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/losses/index.md>): Training objectives
+- [interpolants](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/interpolants/index.md>): Interpolation schemes
+- [couplings](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/couplings/index.md>): Couplings
+- [integrators](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/integrators/index.md>): Numerical integrators
+- [models](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/models/index.md>): Neural network architectures
+- [datasets](<https://soran-ghaderi.github.io/torchebm/latest/api/torchebm/datasets/index.md>): Data generators
