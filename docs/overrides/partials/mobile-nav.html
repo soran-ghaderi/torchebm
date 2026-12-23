@@ -2,7 +2,7 @@
 {% set up = namespace(page=nav.homepage, title="Home") %}
 {% for section in page.ancestors | reverse if section.children %}
   {% set index = section.children | first %}
-  {% if index.is_index and index != page %}
+  {% if index.is_index and index.url != page.url %}
     {% set up.page = index %}
     {% set up.title = section.title | striptags %}
   {% endif %}

@@ -1,16 +1,16 @@
-r"""MkDocs hook that renders live component views from the installed torchebm.
+r"""Render component views from the installed torchebm package.
 
 Markers in any markdown page are replaced at build time:
 
     <!-- torchebm:diagram components -->    layered subpackage diagram from the imports
     <!-- torchebm:table losses -->          public classes of a subpackage
-    <!-- torchebm:table contracts -->       root base classes + docstring contracts
+    <!-- torchebm:table base_classes -->    root base classes and their modules
     <!-- torchebm:table deprecations -->    the deprecation ledger
     <!-- torchebm:cards components -->      compact links, one per subpackage
     <!-- torchebm:tree packages -->         the package layout tree
 
 Table keys: ``samplers``, ``losses``, ``integrators``, ``interpolants``,
-``couplings``, ``datasets``, ``contracts``, ``deprecations``.
+``couplings``, ``datasets``, ``base_classes``, ``deprecations``.
 The marker ``<!-- torchebm:list components -->`` in the llmstxt plugin's
 ``markdown_description`` becomes one line of class names per subpackage.
 Everything is introspected from the package's public exports, docstrings and
@@ -24,13 +24,9 @@ import ast
 import enum
 import importlib
 import inspect
-import logging
 import pathlib
-import pkgutil
 import posixpath
 import re
-
-logger = logging.getLogger("mkdocs")
 
 MARKER = re.compile(r"<!--\s*torchebm:diagram\s+components\s*-->")
 TABLE_MARKER = re.compile(r"<!--\s*torchebm:table\s+([a-z_]+)\s*-->")
@@ -110,9 +106,9 @@ def _family(module_name: str) -> list[type]:
     return [c for c in _concrete(_exported_classes(module_name)) if len(_torchebm_chain(c)) > 1]
 
 
-def _first_line(obj: object) -> str:
-    lines = (inspect.getdoc(obj) or "").strip().splitlines()
-    return lines[0].replace("|", r"\|") if lines else ""
+def _summary(obj: object) -> str:
+    paragraph = (inspect.getdoc(obj) or "").partition("\n\n")[0]
+    return " ".join(paragraph.splitlines()).replace("|", r"\|")
 
 
 def _api_link(name: str, page_dir: str) -> str:
@@ -183,11 +179,13 @@ def _runtime_imports(path: pathlib.Path, module: str, deprecated: set) -> list[t
     return found
 
 
-def _import_all() -> None:
-    r"""Import every torchebm module, so every deprecation declaration is registered."""
-    package = importlib.import_module("torchebm")
-    for module in pkgutil.walk_packages(package.__path__, "torchebm."):
-        importlib.import_module(module.name)
+def _import_deprecations() -> None:
+    r"""Register deprecations without loading optional CUDA kernels."""
+    root = pathlib.Path(importlib.import_module("torchebm").__file__).parent
+    for path in root.rglob("*.py"):
+        if "_deprecation" in path.read_text(encoding="utf-8"):
+            module = path.relative_to(root.parent).with_suffix("")
+            importlib.import_module(".".join(module.parts).removesuffix(".__init__"))
 
 
 def _package_graph() -> tuple[dict[str, int], dict[str, list[str]]]:
@@ -202,7 +200,7 @@ def _package_graph() -> tuple[dict[str, int], dict[str, list[str]]]:
     """
     from torchebm._deprecation import DEPRECATIONS
 
-    _import_all()
+    _import_deprecations()
     deprecated = {info.key for info in DEPRECATIONS.values()}
     root = pathlib.Path(importlib.import_module("torchebm").__file__).parent
     imports, packages = {}, set()
@@ -279,37 +277,30 @@ def _class_table(classes: list[type]) -> str:
     lines = ["| Class | Summary |", "| --- | --- |"]
     for cls in classes:
         ref = f"{cls.__module__}.{cls.__qualname__}"
-        lines.append(f"| [`{cls.__name__}`][{ref}] | {_first_line(cls)} |")
+        lines.append(f"| [`{cls.__name__}`][{ref}] | {_summary(cls)} |")
     return "\n".join(lines)
 
 
-def _contracts_table() -> str:
-    r"""Root base classes in ``torchebm.core`` with their docstring contracts.
-
-    Root means no ``Base*`` ancestor of its own; family-level bases
-    (e.g. ``BaseContrastiveDivergence``) belong to their subpackages.
-    """
+def _base_classes_table() -> str:
+    r"""Link the root base classes exported by torchebm.core to their API entries."""
     core = importlib.import_module("torchebm.core")
-    lines = ["| Base class | Contract |", "| --- | --- |"]
+    lines = ["| Base class | Module |", "| --- | --- |"]
     for name in sorted(getattr(core, "__all__", [])):
         obj = getattr(core, name, None)
         if not inspect.isclass(obj):
             continue
         is_root_base = name.startswith("Base") and len(_torchebm_chain(obj)) == 1
         if is_root_base or name == "TorchEBMModule":
-            lines.append(f"| `{name}` | {_first_line(obj)} |")
+            ref = f"{obj.__module__}.{obj.__qualname__}"
+            lines.append(f"| [`{name}`][{ref}] | `{obj.__module__}` |")
     return "\n".join(lines)
 
 
 def _deprecations_table() -> str:
-    r"""Every declared deprecation with its replacement and removal release.
-
-    Declarations register when their module is imported, and some deprecated
-    modules are not re-exported, so every torchebm module is imported first.
-    """
+    r"""Every declared deprecation with its replacement and removal release."""
     from torchebm._deprecation import DEPRECATIONS
 
-    _import_all()
+    _import_deprecations()
     lines = ["| Deprecated | Use instead | Removed in |", "| --- | --- | --- |"]
     for info in sorted(DEPRECATIONS.values(), key=lambda info: info.key):
         lines.append(f"| {info.name} | {info.replacement} | {info.until} |")
@@ -317,8 +308,8 @@ def _deprecations_table() -> str:
 
 
 def _table(key: str) -> str:
-    if key == "contracts":
-        return _contracts_table()
+    if key == "base_classes":
+        return _base_classes_table()
     if key == "deprecations":
         return _deprecations_table()
     return _class_table(_family(PACKAGES[key]))
@@ -347,13 +338,12 @@ def _components_cards(page_src_uri: str) -> str:
 
 
 def _packages_tree() -> str:
-    r"""The ``torchebm/`` layout tree, one line per subpackage with its module docstring."""
+    r"""List the public subpackages under torchebm/."""
     subs = _subpackages()
     lines = ["```", "torchebm/"]
     for i, name in enumerate(subs):
         branch = "└──" if i == len(subs) - 1 else "├──"
-        blurb = _first_line(importlib.import_module(f"torchebm.{name}"))
-        lines.append(f"{branch} {name + '/':<14} # {blurb}")
+        lines.append(f"{branch} {name}/")
     lines.append("```")
     return "\n".join(lines)
 
@@ -367,25 +357,14 @@ def _components_list() -> str:
     return "\n".join(lines)
 
 
-def _safe(render, *args) -> str:
-    try:
-        return render(*args)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("gen_diagrams: could not render %s%s (%s)", render.__name__, args, exc)
-        return ""
+def expand_components(description: str) -> str:
+    r"""Insert the public component list into the llms.txt description."""
+    return LIST_MARKER.sub(lambda _: _components_list(), description)
 
 
-def on_config(config):
-    llmstxt = config.plugins.get("llmstxt")
-    if llmstxt is not None and llmstxt.config.markdown_description:
-        llmstxt.config.markdown_description = LIST_MARKER.sub(
-            lambda _: _safe(_components_list), llmstxt.config.markdown_description
-        )
-    return config
-
-
-def on_page_markdown(markdown: str, page, config, files) -> str:
-    markdown = MARKER.sub(lambda _: _safe(_components_diagram, page.file.src_uri), markdown)
-    markdown = TABLE_MARKER.sub(lambda match: _safe(_table, match.group(1)), markdown)
-    markdown = CARDS_MARKER.sub(lambda _: _safe(_components_cards, page.file.src_uri), markdown)
-    return TREE_MARKER.sub(lambda _: _safe(_packages_tree), markdown)
+def render_markdown(markdown: str, src_uri: str) -> str:
+    r"""Expand component markers relative to the source page."""
+    markdown = MARKER.sub(lambda _: _components_diagram(src_uri), markdown)
+    markdown = TABLE_MARKER.sub(lambda match: _table(match.group(1)), markdown)
+    markdown = CARDS_MARKER.sub(lambda _: _components_cards(src_uri), markdown)
+    return TREE_MARKER.sub(lambda _: _packages_tree(), markdown)

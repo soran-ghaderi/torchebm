@@ -1,5 +1,3 @@
-# $schema: https://squidfunk.github.io/mkdocs-material/schema.json
-
 site_name: TorchEBM
 site_url: https://soran-ghaderi.github.io/torchebm/
 site_description: "Simulation-free, GPU-first generative modeling in PyTorch: energy-based models, diffusion models, flow matching and one-step generators, with MCMC samplers, score matching, equilibrium matching and MeanFlow."
@@ -11,9 +9,10 @@ copyright: Copyright © 2025 Soran Ghaderi. Licensed under the MIT License.
 
 theme:
   name: material
+  variant: modern
   custom_dir: docs/overrides
   logo: assets/images/penrose_nabla_icon.svg
-  favicon: assets/images/penrose_nabla_icon.svg
+  favicon: assets/images/torchebm-favicon.png
   features:
     - navigation.instant
     - navigation.instant.progress
@@ -92,15 +91,9 @@ nav:
     - Performance and Benchmarking: developer_guide/performance.md
     - Distributed Training: developer_guide/distributed.md
   - Benchmarks: https://soran-ghaderi.github.io/torchebm-benchmarks/
-  - Blog: blog/index.md
+  - Blog:
+    - blog/index.md
   - FAQ: faq/index.md
-
-hooks:
-  - docs/hooks/gen_examples.py
-  - docs/hooks/gen_diagrams.py
-  - docs/hooks/code_highlight.py
-  - docs/hooks/url_schemes.py
-  - docs/hooks/page_descriptions.py
 
 plugins:
   - search
@@ -158,9 +151,9 @@ plugins:
           - getting_started/index.md: Installation and first workflows
           - faq/index.md: Scope, related libraries, choosing an objective, deprecations and common sampling problems
         Concepts:
-          - concepts/index.md: Fields and processes, models, the design choices of each method, and the components
-          - concepts/training.md: Training objectives from CD to energy matching, interpolants and couplings
-          - concepts/sampling.md: MCMC, flow sampling, and integrators
+          - concepts/index.md: Energy-based and transport-based formulations, models and components
+          - concepts/training.md: Learning objectives, target construction and parameter updates
+          - concepts/sampling.md: Initial distributions, transition dynamics and numerical integration
         API Reference:
           - api/torchebm/core/index.md: Core base classes
           - api/torchebm/samplers/index.md: Sampling algorithms
@@ -184,10 +177,6 @@ plugins:
       zoomable: true
       draggable: true
   - tags
-  - git-revision-date-localized:
-      type: date
-      enable_creation_date: true
-      fallback_to_build_date: true
   - blog:
       blog_dir: blog
       post_dir: "{blog}/posts"
@@ -197,7 +186,7 @@ plugins:
       categories: true
       categories_name: Categories
       categories_url_format: "category/{slug}"
-      categories_toc: true
+      categories_toc: false
       # categories_sort_by: title
       categories_sort_reverse: false
       categories_allowed:
@@ -296,15 +285,14 @@ extra:
       link: https://orcid.org/0009-0004-6564-4517
     - icon: material/web
       link: https://soran-ghaderi.github.io/
-  version:
-    provider: mike
-    alias: true
   generator: false
 
 extra_css:
   - stylesheets/extra.css
 
 extra_javascript:
+  - path: javascripts/generation.js
+    defer: true
   - path: javascripts/mobile-nav.js
     defer: true
   - javascripts/mathjax.js

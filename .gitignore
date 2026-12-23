@@ -141,7 +141,8 @@ venv.bak/
 # Rope project settings
 .ropeproject
 
-# mkdocs documentation
+# Generated Zensical configuration and documentation
+/zensical.toml
 /site
 
 # mypy
@@ -190,6 +191,7 @@ __pycache__/
 # docs/assets/images/visualization/*.png
 # Local outputs of example plot.py companions (never committed)
 examples/**/assets/
+/plots/mfm-one-step-*.png
 *.tar.gz
 .github/copilot-instructions.md
 data/

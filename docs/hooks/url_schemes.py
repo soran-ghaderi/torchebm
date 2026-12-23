@@ -1,18 +1,14 @@
-r"""MkDocs hook for resolving relative links and enriching GitHub URLs.
+r"""Resolve relative links and enrich GitHub URLs.
 
 - Relative file links pointing outside ``docs/`` become GitHub blob/tree URLs.
 - Raw GitHub issue/PR/project links get descriptive titles and an icon.
 
-The target repo is taken from ``repo_url`` in mkdocs config, so this stays
+The target repo is taken from ``repo_url`` in the site configuration, so this stays
 correct if the project is renamed or forked.
 """
 
 import re
 from pathlib import Path
-
-from mkdocs.config.defaults import MkDocsConfig
-from mkdocs.structure.files import Files
-from mkdocs.structure.pages import Page
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DOC_DIR = ROOT_DIR / "docs"
@@ -36,18 +32,14 @@ github_link = re.compile(rf"(\[{TITLE}\]\(|<){URL}(\)|>)")
 relative_link = re.compile(rf"\[{TITLE}\]\({RELATIVE}\)")
 
 
-def _repo_slug(config: MkDocsConfig) -> str:
-    repo_url = str(config.get("repo_url") or "").rstrip("/")
-    return repo_url.split("github.com/")[-1]
-
-
-def on_page_markdown(markdown: str, *, page: Page, config: MkDocsConfig, files: Files) -> str:
-    repo_slug = _repo_slug(config)
+def resolve_links(markdown: str, source: Path | None, repo_url: str) -> str:
+    r"""Link repository files and GitHub issues from a Markdown page."""
+    repo_slug = repo_url.rstrip("/").split("github.com/")[-1]
 
     def replace_relative_link(match: re.Match) -> str:
         title = match.group("title")
         path_str = match.group("path")
-        resolved = (Path(page.file.abs_src_path).parent / path_str).resolve()
+        resolved = (source.parent / path_str).resolve()
         fragment = match.group("fragment") or ""
 
         if not resolved.exists() or resolved.is_relative_to(DOC_DIR):
@@ -74,9 +66,7 @@ def on_page_markdown(markdown: str, *, page: Page, config: MkDocsConfig, files: 
         url = f"https://github.com/{repo}/{link_type}/{number}{fragment}"
         return f"[{gh_icon} {title}]({url})"
 
-    # Generated (in-memory) pages have no abs_src_path and already had their
-    # relative links resolved at generation time; only enrich GitHub links.
-    if page.file.abs_src_path is not None:
+    if source is not None:
         markdown = relative_link.sub(replace_relative_link, markdown)
     markdown = github_link.sub(replace_github_link, markdown)
     return markdown
