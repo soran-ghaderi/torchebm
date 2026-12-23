@@ -5,6 +5,7 @@ import torch
 import torch.nn as nn
 from torch.testing import assert_close
 
+from torchebm.samplers import ODESampler, SDESampler
 from torchebm.samplers.flow import FlowSampler, PredictionType
 from torchebm.interpolants import LinearInterpolant
 
@@ -41,6 +42,27 @@ def device():
 @pytest.fixture
 def dtype():
     return torch.float32
+
+
+@pytest.mark.parametrize(
+    "preset, mode, options",
+    [
+        (ODESampler, "ode", {"integrator": "heun", "reverse": True}),
+        (SDESampler, "sde", {"diffusion_form": "sigma", "last_step": None}),
+    ],
+)
+def test_flow_presets(preset, mode, options):
+    sampler = preset(**options)
+    reference = FlowSampler(mode=mode, **options)
+    assert type(sampler) is FlowSampler
+    assert sampler.mode == mode
+    model = MockModel("linear", 0.5)
+    x = torch.randn(4, 2)
+
+    def sample(s):
+        return s(model, x, n_steps=5, generator=torch.Generator().manual_seed(42))
+
+    assert_close(sample(sampler), sample(reference), rtol=0, atol=0)
 
 
 class TestFlowSampler:

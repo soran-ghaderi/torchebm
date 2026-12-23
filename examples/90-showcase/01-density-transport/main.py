@@ -1,26 +1,16 @@
-r"""
-Density transport animation for TorchEBM.
+r"""Sample the TorchEBM logo with annealed Langevin dynamics.
 
-An image is treated as an unnormalised target density: pixel intensity defines
-a Boltzmann density p(x) \propto rho(x), so the energy is E(x) = -log rho(x).
-A cloud of particles initialised as Gaussian noise is transported into the
-target by Langevin dynamics, sampled with TorchEBM's own `LangevinDynamics`
-through a `BaseModel` energy. Sampling is annealed coarse-to-fine: the density
-starts heavily blurred (broad basins of attraction) and is sharpened in stages,
-which mirrors annealed Langevin / score-based sampling and yields a clean
-assembly of fine detail.
+Annealed Langevin dynamics moves particles towards the strokes of the
+TorchEBM logo. Blurring the image gives particles far from the strokes a
+gradient to follow. As the image sharpens, the Langevin step size decreases.
 
-This is the intuition behind score-based generative sampling, applied to a real
-image. `--target` selects one of the bundled targets: public-domain or freely
-licensed Wikimedia images, fetched through the Special:FilePath redirect.
-Outputs land next to this script (assets/ is gitignored for examples).
+The default run writes `assets/density_transport_logo.gif` locally.
+Other targets (`--target galaxy`, `neuron` or `starry_night`) download images
+from Wikimedia Commons.
 
-Run:
-    python examples/90-showcase/01-density-transport/main.py --target logo
-    python examples/90-showcase/01-density-transport/main.py --target galaxy
-    python examples/90-showcase/01-density-transport/main.py --target neuron
-    python examples/90-showcase/01-density-transport/main.py --target starry_night
-    python examples/90-showcase/01-density-transport/main.py --target all
+```bash
+pip install numpy matplotlib pillow
+```
 """
 
 from __future__ import annotations
@@ -40,7 +30,7 @@ from matplotlib.animation import FuncAnimation, PillowWriter
 from PIL import Image, ImageFilter
 
 from torchebm.core import BaseModel
-from torchebm.samplers.langevin_dynamics import LangevinDynamics
+from torchebm.samplers import LangevinDynamics
 
 OUT = Path(__file__).resolve().parent / "assets"
 CACHE = OUT / "_targets"
@@ -93,9 +83,9 @@ def load_density(target: str) -> np.ndarray:
     """Return a (GRID, GRID) float array in [0, 1]; bright = high density.
 
     Every bundled target reads as bright-on-dark already. Contrast is
-    normalised, a gamma of 2.2 deepens the background and sharpens the
-    subject, a tiny floor keeps the background pulling weakly, and the array
-    is flipped so image row 0 (top) maps to +y (math convention).
+    normalised, a gamma of 2.2 lowers the density of dark pixels relative to
+    bright ones, a floor of 0.0015 keeps the density positive everywhere, and
+    the array is flipped so image row 0 (top) maps to +y (math convention).
     """
     if target == "logo":
         img = _render_wordmark()
@@ -150,43 +140,42 @@ class ImageDensity(BaseModel):
 
 
 def transport(density: np.ndarray, device: str, n_particles: int = 11000):
-    """Return a (frames, n_particles, 2) trajectory of the assembling cloud.
+    """Return a (frames, n_particles, 2) trajectory of the particles.
 
-    Coarse-to-fine stages of (blur in px, step_size, noise_scale, steps, thin):
-    the first, heavily blurred stage gives a global basin so particles anywhere
-    in the box are pulled toward the subject; later stages sharpen onto detail
-    while the noise is annealed toward near-zero for a crisp settle. The cloud
-    starts uniform across the box so it visibly assembles from noise.
+    Stages of (blur in px, step_size, noise_scale, steps, thin), from coarse to
+    fine: at a blur of 36 px the score is nonzero over the whole box, and the
+    later stages use less blur and a smaller noise scale. The
+    particles start uniform on the box.
     """
     torch.manual_seed(0)
     model = ImageDensity(blurred(density, 36.0)).to(device)
+    # As strokes sharpen, take smaller steps across them while keeping enough
+    # noise for particles to spread along each stroke.
     stages = [
-        (36.0, 9e-3, 0.85, 200, 4),
-        (16.0, 5e-3, 0.6, 200, 4),
-        (7.0, 2.5e-3, 0.4, 220, 4),
-        (3.0, 1.2e-3, 0.24, 240, 4),
-        (1.2, 6e-4, 0.12, 260, 4),
-        (0.5, 3e-4, 0.05, 300, 4),
+        (36.0, 2e-3, 0.75, 200, 4),
+        (16.0, 6.5e-4, 0.70, 200, 4),
+        (7.0, 2.5e-4, 0.64, 220, 4),
+        (3.0, 8e-5, 0.61, 240, 4),
+        (1.2, 2.5e-5, 0.60, 260, 4),
+        (0.5, 9e-6, 0.57, 300, 4),
     ]
 
     x = 2.0 * torch.rand(n_particles, 2, device=device) - 1.0
-    frames = [x.cpu().numpy().copy()]
+    frames = [x.unsqueeze(0)]
 
     for sigma, step_size, noise_scale, n_steps, thin in stages:
         model.set_density(blurred(density, sigma))
         sampler = LangevinDynamics(step_size=step_size, noise_scale=noise_scale)
         trajectory = sampler(model, x, n_steps=n_steps, return_trajectory=True)
         trajectory = trajectory[:, thin - 1 :: thin].clamp_(-1, 1)
-        for k in range(trajectory.shape[1]):
-            frames.append(trajectory[:, k].cpu().numpy().copy())
+        frames.append(trajectory.transpose(0, 1).contiguous())
         x = trajectory[:, -1].contiguous()
 
-    return np.stack(frames, axis=0)
+    return torch.cat(frames).cpu().numpy()
 
 
 def render(frames: np.ndarray, density: np.ndarray, out_path: Path, title: str):
-    """Dark theme: glowing particles over the faint target as a guide rail,
-    brightening as the cloud settles."""
+    """Animate the particles over the faint target density and save a GIF."""
     plt.rcParams.update({
         "font.family": "DejaVu Sans",
         "figure.facecolor": "#0b0b0f",
@@ -214,7 +203,7 @@ def render(frames: np.ndarray, density: np.ndarray, out_path: Path, title: str):
         ha="center", va="center", fontsize=15, fontweight="bold", alpha=0.92,
     )
     sub = ax.text(
-        0.5, 0.012, "Langevin transport into an image density · TorchEBM",
+        0.5, 0.012, f"Langevin sampling · {frames.shape[1]:,} points move toward bright regions",
         transform=ax.transAxes, color="#9aa0aa", ha="center", va="center",
         fontsize=8.5,
     )
@@ -246,6 +235,11 @@ TITLES = {
 def run(target: str, device: str):
     density = load_density(target)
     frames = transport(density, device=device)
+    # Count points whose nearest pixel has more than half the peak target weight.
+    pixels = np.rint((frames[[0, -1]] + 1) * (GRID - 1) / 2).astype(int)
+    weights = density[pixels[..., 1], pixels[..., 0]]
+    start, end = (weights > 0.5 * density.max()).mean(axis=1)
+    print(f"{target} · points on bright pixels: {start:.1%} → {end:.1%}")
     render(frames, density, OUT / f"density_transport_{target}.gif", TITLES[target])
 
 

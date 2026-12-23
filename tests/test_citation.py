@@ -19,7 +19,7 @@ BIBTEX_KEY = "ghaderi2024torchebm"
 
 CITATION_SURFACES = ("README.md", "docs/index.md")
 
-_MISC_BLOCK = re.compile(r"```bibtex\n(@misc\{.*?\n\})\n```", re.S)
+_MISC_BLOCK = re.compile(r"```(?:bibtex|text)\n(@misc\{.*?\n\})\n```", re.S)
 _FIELD = re.compile(r"^\s*(\w+)\s*=\s*\{(.*)\},?$", re.M)
 
 

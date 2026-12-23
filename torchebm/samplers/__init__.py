@@ -17,6 +17,8 @@ __all__ = [
     "NesterovSampler",
     # Flow/diffusion samplers
     "FlowSampler",
+    "ODESampler",
+    "SDESampler",
     "FlowMapSampler",
     "MixedFieldSampler",
     "PredictionType",
@@ -29,6 +31,8 @@ _LAZY_IMPORTS = {
     "GradientDescentSampler": ".gradient_descent",
     "NesterovSampler": ".gradient_descent",
     "FlowSampler": ".flow",
+    "ODESampler": ".flow",
+    "SDESampler": ".flow",
     "FlowMapSampler": ".flow_map",
     "MixedFieldSampler": ".mixed_field",
     "PredictionType": ".flow",

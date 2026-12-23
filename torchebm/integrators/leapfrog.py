@@ -199,8 +199,8 @@ class GeneralisedLeapfrogIntegrator(BaseSymplecticIntegrator):
     Hamiltonian dynamics.
 
     Whereas `LeapfrogIntegrator` assumes a separable Hamiltonian
-    \(H(x, p) = U(x) + K(p)\) — so that \(\partial H/\partial x\) depends
-    only on \(x\) and \(\partial H/\partial p\) only on \(p\) — this
+    \(H(x, p) = U(x) + K(p)\), so that \(\partial H/\partial x\) depends
+    only on \(x\) and \(\partial H/\partial p\) only on \(p\); this
     integrator handles the general case where both partial derivatives may
     depend on \((x, p)\). This is the setting of Riemann-manifold HMC
     (Girolami & Calderhead, 2011), where the kinetic term carries a
@@ -329,8 +329,8 @@ class GeneralisedLeapfrogIntegrator(BaseSymplecticIntegrator):
 
         Runs ``solver_max_iter`` total ``update`` calls (the first acts as
         a warm start from ``init``). When ``solver_check_every > 0``, exits
-        early once the RMS residual falls below ``solver_tol`` — at the
-        cost of one CPU sync per check.
+        early once the RMS residual falls below ``solver_tol``; each check
+        costs one CPU sync.
         """
         y = update(init)
         if self.solver_check_every <= 0:

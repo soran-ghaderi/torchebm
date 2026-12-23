@@ -1,0 +1,26 @@
+<article class="md-post md-post--excerpt blog-entry">
+  <header class="md-post__meta md-meta">
+    <ul class="md-meta__list">
+      <li class="md-meta__item">
+        <time datetime="{{ post.meta.date }}">{{ post.config.date.created | date }}</time>
+      </li>
+      {% if post.categories %}
+        <li class="md-meta__item">
+          {% for category in post.categories %}
+            <a class="md-meta__link" href="{{ category.url | url }}">{{ category.title }}</a>{% if not loop.last %}, {% endif %}
+          {% endfor %}
+        </li>
+      {% endif %}
+      {% if post.config.readtime %}
+        <li class="md-meta__item">
+          {% set time = post.config.readtime %}
+          {{ lang.t("readtime.one") if time == 1 else lang.t("readtime.other") | replace("#", time) }}
+        </li>
+      {% endif %}
+    </ul>
+    {% if post.config.draft %}<span class="md-draft">{{ lang.t("blog.draft") }}</span>{% endif %}
+  </header>
+  <div class="md-post__content md-typeset">
+    {{ post.content }}
+  </div>
+</article>

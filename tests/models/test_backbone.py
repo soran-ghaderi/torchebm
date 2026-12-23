@@ -1,11 +1,11 @@
 import pytest
 import torch
 
-from torchebm.models import DiT, TimeConditionedMLP
+from torchebm.models import MLP, DiT
 
 
 def mlp(**kwargs):
-    return TimeConditionedMLP(in_dim=2, hidden_dim=8, depth=1, **kwargs)
+    return MLP(in_dim=2, hidden_dim=8, depth=1, **kwargs)
 
 
 def dit(**kwargs):
@@ -32,10 +32,15 @@ def test_backbone_accepts_field_prediction_types(backbone, prediction_type):
 
 
 @pytest.mark.parametrize("backbone", [mlp, dit])
-@pytest.mark.parametrize("prediction_type", ["energy", ("energy", "score"), "noise"])
+@pytest.mark.parametrize("prediction_type", [("energy", "score"), "noise"])
 def test_backbone_rejects_non_field_prediction_types(backbone, prediction_type):
     with pytest.raises(ValueError, match="prediction_type"):
         backbone(prediction_type=prediction_type)
+
+
+def test_dit_rejects_scalar_energy():
+    with pytest.raises(ValueError, match="prediction_type"):
+        dit(prediction_type="energy")
 
 
 def test_prediction_type_does_not_change_backbone_output():
@@ -51,7 +56,7 @@ TWO_TIME = ["average_velocity", "flow_map"]
 
 
 def _input(model, n=4):
-    if isinstance(model, TimeConditionedMLP):
+    if isinstance(model, MLP):
         return torch.randn(n, 2, dtype=torch.float64)
     return torch.randn(n, 1, 4, 4, dtype=torch.float64)
 

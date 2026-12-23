@@ -91,11 +91,14 @@ Benchmark and profile tests live under `benchmarks/` and are disabled by default
 
 ### Examples
 
-Every example folder under `examples/` is smoke-tested in CI
-(`pytest -m examples tests/examples`, with `TORCHEBM_SMOKE=1` shrinking
-iteration counts). When adding or touching an example, follow the conventions
-in [`examples/index.md`](https://github.com/soran-ghaderi/torchebm/blob/master/examples/index.md)
-and run the smoke suite before the PR.
+Each example has a directory under `examples/` with a runnable `main.py` and
+[`meta.yaml`](https://github.com/soran-ghaderi/torchebm/blob/master/examples/20-training/06-flow-matching/01-flow-matching-2d/meta.yaml).
+The first line of the `main.py` module docstring appears in the examples
+table. Use the remaining paragraphs to describe the experiment and what
+to check in the output. Keep plotting code in `plot.py`.
+
+Run `pytest -m examples tests/examples`. The tests set `TORCHEBM_SMOKE=1`
+to reduce iteration counts.
 
 ---
 
@@ -103,6 +106,4 @@ and run the smoke suite before the PR.
 
 - Do not add docstrings, comments, or type hints to code you did not change.
 - Do not create one-shot helper modules. inline the operation.
-- Do not write markdown files (README, tutorial, guide) unless explicitly asked.
-- Do not edit files with shell redirection (`cat >`, `echo >>`, heredocs). Use the editor / file tools.
 - Do not introduce flake8 / pylint configs; black + isort + mypy are the configured tools.

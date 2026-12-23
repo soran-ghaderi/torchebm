@@ -33,12 +33,16 @@ pip install -e ".[dev]"
 
 On Windows, the activation command is `.venv\Scripts\activate`.
 
-For documentation work:
+To preview the documentation with Python 3.11 or newer, run
 
 ```bash
 pip install -e ".[docs]"
-mkdocs serve
+python -m scripts.prepare_zensical
+zensical serve
 ```
+
+Rerun `python -m scripts.prepare_zensical` after editing the sources.
+Use `zensical build --clean --strict` to check the site.
 
 ## Dependencies
 
@@ -74,7 +78,7 @@ library does not import them at runtime. A new runtime extra is justified only w
 ## Coding Style and Rules
 
 - Surgical diffs only. Do not reformat, reorder imports, or touch lines unrelated to the issue you are closing.
-- Docs build with MkDocs: Google-style docstrings with `r"""`, LaTeX as \( \) inline and \[ \] block, and no Sphinx roles such as `.. math::` or `:class:`.
+- Zensical renders Google-style docstrings with `r"""`, LaTeX as \( \) inline and \[ \] block, and no Sphinx roles such as `.. math::` or `:class:`.
 - Avoid excessive inline commenting or verbose docstrings
 - Type annotations go in the signature only.
 - Never modify base classes unless the issue names one.

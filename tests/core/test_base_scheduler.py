@@ -395,6 +395,13 @@ def test_invalid_exponential_min_value():
 # ==========================================================
 
 
+def test_temperature_tensor_matches_scalar_schedule():
+    schedule = TemperatureScheduler(epsilon_max=0.15, tau_star=0.8)
+    times = torch.tensor([0.0, 0.8, 0.9, 1.0, 1.3], dtype=torch.float64)
+    expected = times.new_tensor([schedule.epsilon_at(t) for t in times.tolist()])
+    torch.testing.assert_close(schedule.epsilon_at(times), expected)
+
+
 def test_temperature_scheduler_zero_before_tau_star():
     """Value is exactly 0 for all steps with t < tau_star."""
     scheduler = TemperatureScheduler(epsilon_max=0.15, tau_star=0.8, n_steps=10)

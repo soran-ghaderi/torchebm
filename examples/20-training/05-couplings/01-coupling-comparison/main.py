@@ -1,17 +1,11 @@
-"""Couplings: how noise is paired with data before interpolation.
+r"""Compare transport costs on a fixed minibatch.
 
-The coupling decides which x0 trains against which x1; straighter pairings mean
-straighter probability paths and fewer sampling steps downstream.
+Keep the noise and data batches fixed and change which points are paired.
+The mean squared distance measures transport cost. For unbalanced Sinkhorn,
+the script also reports the range of pair weights.
 
-    cost = E ||x1 - x0||^2 under the pairing
-
-A CouplingResult unpacks as the pair (x0, x1); extras such as the per-pair
-weights of unbalanced OT, which relaxes the marginal constraints and reweights
-the pairs, ride on it as attributes and go to the loss's weight= argument. In
-a training loop the coupling runs right before the interpolant:
-
-    x0, x1 = coupling(x0, x1)
-    x_t, u_t = path(x0, x1, t)
+In minibatch optimal transport (Tong et al., 2024), the coupling pairs
+the samples before interpolation.
 """
 
 import torch

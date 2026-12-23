@@ -1,0 +1,5 @@
+title: "Linear, Cosine and Exponential Schedules"
+order: 250
+difficulty: intro
+tags: [scheduler, langevin, 2d-energy]
+entrypoint: main.py

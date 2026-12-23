@@ -5,7 +5,7 @@ from torch.testing import assert_close
 from torchebm.interpolants import LinearInterpolant
 from torchebm.losses import MeanFlowLoss
 from torchebm.losses.functional import adaptive_weight, meanflow_loss
-from torchebm.models import DiT, TimeConditionedMLP
+from torchebm.models import MLP, DiT
 from torchebm.utils import average_velocity_jvp, sample_guidance
 
 NUM_CLASSES = 4
@@ -25,7 +25,7 @@ IN_CONTEXT_OPTIONS = dict(
 def _model(kind, **options):
     torch.manual_seed(0)
     if kind == "mlp":
-        model = TimeConditionedMLP(
+        model = MLP(
             in_dim=6, num_classes=NUM_CLASSES, prediction_type="average_velocity", **options
         )
     else:

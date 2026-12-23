@@ -64,6 +64,11 @@ class BenchSpec:
 # Per-component overrides (only needed when defaults are insufficient)
 # ---------------------------------------------------------------------------
 
+
+def _meanflow_target(u, du_ds, velocity, s, t):
+    return velocity + (t - s).unsqueeze(-1) * du_ds
+
+
 COMPONENT_OVERRIDES: Dict[str, Dict[str, Any]] = {
     # ── Integrators ──
     "LeapfrogIntegrator": {"needs_momentum": True},
@@ -183,6 +188,11 @@ COMPONENT_OVERRIDES: Dict[str, Dict[str, Any]] = {
             "WFlowLoss": {},
             "w_flow_unbalanced": {"init_kwargs": {"reg_marginal": 3.283}},
         },
+    },
+    "StopGradientLoss": {
+        "model_type": "velocity",
+        "on_outputs": True,
+        "init_kwargs": {"target": _meanflow_target},
     },
     "MixedFieldMatchingLoss": {"model_type": "velocity", "on_outputs": True},
     "EnergyMatchingLoss": {
@@ -847,6 +857,7 @@ _LOSS_FN_STEPS = {
     "MeanFlowLoss": _step_meanflow,
     "DriftingLoss": _step_drifting,
     "WFlowLoss": _step_w_flow,
+    "StopGradientLoss": _step_meanflow,
 }
 
 

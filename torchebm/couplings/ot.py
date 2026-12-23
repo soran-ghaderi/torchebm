@@ -323,10 +323,9 @@ class SinkhornCoupling(BaseCostCoupling):
             rank solves the identical pooled problem, the per-target draw is
             broadcast from rank 0 (per-rank generators cannot desynchronize
             it), and each rank keeps its own targets, paired with sources
-            from any rank. This shrinks the minibatch-OT
-            bias at fixed per-rank batch size, at the price of a
-            \((\text{world\_size} \times \text{batch})^2\) cost matrix
-            materialized on every rank. Requires equal batch sizes per rank,
+            from any rank. This reduces the minibatch-OT
+            bias at a fixed per-rank batch size, but every rank builds a
+            \((\text{world\_size} \times \text{batch})^2\) cost matrix. Requires equal batch sizes per rank,
             and `couple` becomes a collective every rank must enter
             together. Pass `torch.distributed.group.WORLD` for the default
             group; `None` (the default) never issues a collective.

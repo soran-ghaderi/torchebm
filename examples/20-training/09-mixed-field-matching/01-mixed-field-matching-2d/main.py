@@ -1,0 +1,90 @@
+r"""Compare mode frequencies with equilibrium matching.
+
+The five target points have unequal probabilities. Both models can place
+samples close to the points yet assign them different frequencies.
+RMS distance measures proximity. Total variation measures the error in those frequencies.
+
+Both runs use the same loss. Mixed-field matching (Ghaderi et al., 2026)
+uses time during transport. The equilibrium matching baseline
+(Wang and Du, 2025) keeps the field time-independent.
+"""
+
+import math
+import os
+
+import torch
+from torch import nn
+
+from torchebm.datasets import GaussianMixtureDataset
+from torchebm.interpolants import LinearInterpolant
+from torchebm.losses import MixedFieldMatchingLoss
+from torchebm.models import MLP
+from torchebm.samplers import GradientDescentSampler, MixedFieldSampler
+
+SMOKE = os.getenv("TORCHEBM_SMOKE") == "1"
+N_STEPS = 20 if SMOKE else 20000
+BATCH_SIZE = 1024
+N_CLEAN = 64
+N_SAMPLES = 512 if SMOKE else 16384
+N_TRANSPORT_STEPS = 8 if SMOKE else 128
+N_REFINEMENT_STEPS = 16 if SMOKE else 1024
+THRESHOLD = 0.8
+
+torch.manual_seed(0)
+device = "cuda" if torch.cuda.is_available() else "cpu"
+data = GaussianMixtureDataset(
+    n_components=5, radius=0.5, std=0.0,
+    weights=[0.50, 0.20, 0.15, 0.10, 0.05], device=device,
+)
+
+
+class TimeFeatures(nn.Module):
+    def forward(self, t):
+        w = math.pi * t
+        return torch.stack([t, w.sin(), w.cos(), (2 * w).sin(), (2 * w).cos()], dim=1)
+
+
+def train(**time_options):
+    torch.manual_seed(0)
+    model = MLP(
+        in_dim=2, hidden_dim=128, depth=3, conditioning="concat",
+        cond_dim=5, t_embedder=TimeFeatures(), **time_options,
+    ).to(device)
+    optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+    path = LinearInterpolant()
+    loss_fn = MixedFieldMatchingLoss(
+        ct_threshold=THRESHOLD, endpoint_penalty="in_batch", n_clean=N_CLEAN
+    )
+    for _ in range(N_STEPS):
+        x1 = data.sample(BATCH_SIZE)
+        t = loss_fn.sample_times(BATCH_SIZE, device=device)
+        x_t, u_t = path(torch.randn_like(x1), x1, t)
+        loss = loss_fn(model(x_t, t), u_t, t)
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+    return model
+
+
+mixed_field = train(max_time=THRESHOLD)
+equilibrium = train(time_invariant=True)
+
+torch.manual_seed(1)
+x0 = torch.randn(N_SAMPLES, 2, device=device)
+samples = {
+    "mixed-field matching": MixedFieldSampler(
+        ct_threshold=THRESHOLD, refinement_rate=0.25, integrator="heun"
+    )(
+        mixed_field,
+        x0,
+        n_steps=N_TRANSPORT_STEPS,
+        n_refinement_steps=N_REFINEMENT_STEPS,
+    ),
+    "equilibrium matching": GradientDescentSampler(
+        step_size=(1 - THRESHOLD) / 16, prediction_type="velocity"
+    )(equilibrium, x0, n_steps=N_REFINEMENT_STEPS),
+}
+for name, x in samples.items():
+    shares, rms = data.mode_statistics(x)
+    tv = 0.5 * (shares - data.weights).abs().sum()
+    print(f"{name:>20}: total variation {tv:.4f}, RMS distance {rms:.4f}")

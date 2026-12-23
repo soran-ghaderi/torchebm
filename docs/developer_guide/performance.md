@@ -138,20 +138,13 @@ The suite ([pytest-benchmark](https://pytest-benchmark.readthedocs.io/) under
 | `bash benchmarks/run.sh --filter "ScoreMatching"` | the benchmarks matching a name |
 | `bash benchmarks/run.sh --baseline` | the suite, saving the results as the baseline |
 | `bash benchmarks/run.sh --compare` | a comparison of the latest two runs |
-| `bash benchmarks/run.sh --ci` | the suite, failing if the geo-mean speedup is below 0.95x |
 
 Components needing non-default construction get an entry in
 `benchmarks/registry.py::COMPONENT_OVERRIDES`; existing entries are the best
 reference. Modules and individual benchmarks can be excluded in
 `benchmarks/benchmark.toml`.
 
-**Publishing.** Results and the dashboard live in the separate
-[torchebm-benchmarks](https://github.com/soran-ghaderi/torchebm-benchmarks)
-repository, deployed at
-[soran-ghaderi.github.io/torchebm-benchmarks](https://soran-ghaderi.github.io/torchebm-benchmarks/).
-After a run: copy the autosaved JSON from
-`benchmarks/results/Linux-CPython-*/` into that repo and run
-`bash scripts/publish.sh <path-to-json>`; GitHub Pages auto-deploys.
+View results on the [benchmark dashboard](https://soran-ghaderi.github.io/torchebm-benchmarks/).
 
 ## Profiling: explaining change
 
