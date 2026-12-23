@@ -239,7 +239,7 @@ class BaseRungeKuttaIntegrator(BaseIntegrator):
     @property
     @abstractmethod
     def tableau_c(self) -> Tuple[float, ...]:
-        r"""Nodes \(c_i\) — time-fraction offsets for each stage evaluation."""
+        r"""Nodes \(c_i\): time-fraction offsets for each stage evaluation."""
 
     @property
     def n_stages(self) -> int:

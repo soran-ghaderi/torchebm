@@ -1,9 +1,8 @@
-"""Synthetic 2D benchmarks: the standard toy targets used across flow and EBM papers.
+r"""Inspect the shape and scale of each dataset.
 
-Each dataset is a torch Dataset generating (n_samples, 2) points on construction;
-get_data() returns the full tensor for direct batching, and len(dataset) and
-dataset[i] work as usual. All share seed, device and dtype, plus per-shape knobs
-(n_samples, noise, std, radius, ...; the grid counts points per dimension).
+Before swapping datasets in a training loop, check the coordinate scale.
+The script prints each dataset’s shape, mean, standard deviation and
+largest absolute coordinate. The grid takes a point count per axis.
 """
 
 import torch

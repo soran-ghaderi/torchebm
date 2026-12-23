@@ -38,7 +38,7 @@ class FlowMapSampler(BaseSampler):
     \(\hat x_\tau = x + \sqrt{\tau^2 - \epsilon^2}\, z\).
 
     The model is called as ``model(x_s, t, s=s, **model_kwargs)``, the
-    two-time call of `DiT` and `TimeConditionedMLP`.
+    two-time call of `DiT` and `MLP`.
 
     Args:
         prediction_type: Model output: ``"flow_map"`` (default),

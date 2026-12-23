@@ -1,175 +1,111 @@
 name: docs_ci
+
 on:
   push:
-    branches:
-      - master
-      - main
+    branches: [master, main]
   pull_request:
-    branches:
-      - master
-      - main
+    branches: [master, main]
   workflow_dispatch:
+
 permissions:
-  contents: write
-  actions: read
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  deploy:
+  build:
+    if: github.ref != 'refs/heads/nightly'
     runs-on: ubuntu-latest
-    concurrency:
-      group: ${{ github.workflow }}-${{ github.ref_name }}
-      cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      - name: Configure Git Credentials
-        run: |
-          git config user.name github-actions[bot]
-          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-      - uses: actions/setup-python@v5
+          persist-credentials: false
+      - &python
+        uses: actions/setup-python@v6
         with:
-          python-version: 3.x
-      - name: Install image optimizers (pngquant, jpegoptim)
-        run: sudo apt-get update && sudo apt-get install -y pngquant jpegoptim
-      - run: echo "cache_id=$(date --utc '+%V')" >> $GITHUB_ENV
-      - uses: actions/cache@v4
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - &install
+        name: Install documentation dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch>=2.10'
+          python -m pip install -e '.[docs]'
+      - &prepare
+        name: Prepare Zensical sources
+        run: python -m scripts.prepare_zensical
+      - name: Build documentation
+        run: MIKE_DOCS_VERSION=latest zensical build --clean --strict
+      - &check
+        name: Check Pages output
+        run: |
+          cd build/zensical/site
+          test -s index.html
+          test -s api/torchebm/samplers/index.html
+          test -s examples/index.html
+          grep -q 'tebm-stack' concepts/index.html
+          grep -q 'Removed in' faq/index.html
+          test -s assets/generation/showcase.bin
+          test -s javascripts/generation.js
+          grep -q '/torchebm/latest/' sitemap.xml
+          if grep -q '/latest/latest/' sitemap.xml; then exit 1; fi
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
         with:
-          key: mkdocs-material-${{ env.cache_id }}
-          path: .cache
-          restore-keys: |
-            mkdocs-material-
-      - run: |
-          python -m pip install --upgrade pip
-          python -m pip install -e .[docs]
-      - name: Optimize images (PNG/JPG)
+          fetch-depth: 0
+      - *python
+      - *install
+      - *prepare
+      - name: Optimize images
         run: |
-          echo "Optimizing PNGs in docs/ with pngquant"
-          if [ -d docs ]; then
-            find docs -type f -iname '*.png' -print0 | xargs -0 -r -P 2 -I{} pngquant --skip-if-larger --force --ext .png --quality=65-90 --speed 3 {}
-            echo "Optimizing JPGs in docs/ with jpegoptim"
-            find docs -type f \( -iname '*.jpg' -o -iname '*.jpeg' \) -print0 | xargs -0 -r -P 4 jpegoptim --strip-all --all-progressive --max=75 --preserve
-          else
-            echo "docs/ directory not found, skipping image optimization"
-          fi
-      - name: Determine Version (robust)
-        run: |
-          set -e
-          git fetch --tags --force || true
-          VERSION=""
-          # 1) Try setuptools_scm CLI
-          if python -c "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec('setuptools_scm') else 1)"; then
-            VERSION=$(python -m setuptools_scm || true)
-          fi
-          # 2) Try importing installed package
-          if [ -z "$VERSION" ]; then
-            VERSION=$(python -c "import importlib.util, sys; spec = importlib.util.find_spec('torchebm'); print(getattr(__import__('torchebm'),'__version__','') if spec else '')" || true)
-          fi
-          # 3) Try latest git tag
-          if [ -z "$VERSION" ]; then
-            VERSION=$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//')
-          fi
-          # 4) Try latest mike version
-          if [ -z "$VERSION" ] && command -v mike >/dev/null 2>&1; then
-            VERSION=$(mike list 2>/dev/null | awk '{print $1}' | sort -V | tail -n1)
-          fi
-          # 5) Fallback to date+sha (non-breaking label)
-          if [ -z "$VERSION" ]; then
-            echo "Warning: Could not determine version via SCM or tags. Falling back to date+sha."
-            VERSION=$(date -u +%Y.%m.%d)-$(git rev-parse --short HEAD)
-          fi
-          echo "Resolved VERSION=$VERSION"
-          echo "VERSION=$VERSION" >> $GITHUB_ENV
-      - name: Extract clean version
-        run: |
-          CLEAN_VERSION=$(echo "$VERSION" | cut -d'+' -f1)
-          echo "CLEAN_VERSION=${CLEAN_VERSION}" >> $GITHUB_ENV
-      - name: Build Documentation
-        run: |
-          # Print MkDocs configuration
-          echo "MkDocs configuration:"
-          cat mkdocs.yml | grep -E "site_dir|docs_dir" || echo "No site_dir or docs_dir specified in mkdocs.yml"
-          
-          # First build the documentation to generate the site directory
-          mkdocs build -v
-          
-          # Check the output directory after build
-          echo "Directories after build:"
-          ls -la
-          
-          # Create .nojekyll file in the root to prevent GitHub Pages from using Jekyll
-          touch .nojekyll
-          
-          # Make sure the site directory exists before creating .nojekyll inside it
-          if [ -d "site" ]; then
-            touch site/.nojekyll
-            echo "Site directory found, created .nojekyll inside it"
-          else
-            echo "Warning: Site directory not found. Checking alternative directories..."
-            for dir in public/ _site/ build/ docs/site/ site_docs/; do
-              if [ -d "$dir" ]; then
-                echo "Found alternative directory: $dir"
-                touch "$dir/.nojekyll"
-                # Create symlink to make things consistent
-                ln -sf "$dir" site
-                break
-              fi
-            done
-          fi
+          sudo apt-get update
+          sudo apt-get install -y pngquant jpegoptim
+          cd build/zensical/docs
+          while IFS= read -r -d '' image; do
+            pngquant --skip-if-larger --force --ext .png --quality=65-90 --speed 3 "$image" || {
+              status=$?
+              if [[ $status != 98 && $status != 99 ]]; then exit "$status"; fi
+            }
+          done < <(find . -type f -iname '*.png' -print0)
+          find . -type f \( -iname '*.jpg' -o -iname '*.jpeg' \) -print0 |
+            xargs -0 -r -P 4 jpegoptim --strip-all --all-progressive --max=75 --preserve
       - name: Deploy with Mike
-        if: github.event_name != 'pull_request'
         run: |
-          # Check that we have a valid version to deploy
-          if [ -z "${CLEAN_VERSION}" ]; then
-            echo "Error: No version found to deploy"
-            exit 1
+          python -m pip install 'git+https://github.com/squidfunk/mike.git@c6935e99fd13a3a4e752393febf08f69940e337c'
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+
+          # Keep a single version and push only once the site is complete.
+          versions=$(mike list)
+          if [[ -n "$versions" ]]; then
+            mike delete --all
           fi
-
-          echo "Deploying version: ${CLEAN_VERSION}"
-
-          # List current mike versions
-          mike list || echo "No versions found yet"
-
-          # Verify site directory exists before deploying
-          if [ ! -d "site" ]; then
-            echo "Error: 'site' directory not found. Cannot deploy with mike."
-            exit 1
-          fi
-
-          # Delete ALL old versions to prevent duplicate content in Google index.
-          OLD_VERSIONS=$(mike list 2>/dev/null | awk '{print $1}' || true)
-          if [ -n "$OLD_VERSIONS" ]; then
-            echo "Deleting old versions: $OLD_VERSIONS"
-            mike delete --all --push || true
-          fi
-
-          # Deploy as "latest" directly (not as an alias).
-          # This makes mike set site_url to /latest/, so canonical URLs
-          # and sitemap all point to /latest/ paths — no post-processing needed.
-          mike deploy --push latest
-
-          # Set default version to latest (root redirects to /latest/)
-          mike set-default --push latest
-
-          echo "Deployment completed successfully!"
-      - name: Persist robots.txt on gh-pages
-        if: github.event_name != 'pull_request'
+          mike deploy latest
+          mike set-default latest
+      - *check
+      - name: Publish gh-pages
         run: |
-          git stash --include-untracked || true
-          git fetch origin gh-pages
-          git checkout gh-pages
-
-          # Add robots.txt for SEO
-          cat > robots.txt << 'ROBOTS'
+          git worktree add "$RUNNER_TEMP/pages" gh-pages
+          cd "$RUNNER_TEMP/pages"
+          test -s latest/index.html
+          grep -q 'latest/' index.html
+          test -s versions.json
+          cat > robots.txt <<'ROBOTS'
           User-agent: *
           Allow: /torchebm/latest/
           Disallow: /torchebm/0.
           Sitemap: https://soran-ghaderi.github.io/torchebm/latest/sitemap.xml
           ROBOTS
-          sed -i 's/^          //' robots.txt
-          git add robots.txt
-
-          git diff --cached --quiet || git commit -m "Persist robots.txt"
+          git add -- robots.txt
+          git diff --cached --quiet || git commit -m "docs: update robots.txt"
           git push origin gh-pages
-
-          git checkout -
-          git stash pop || true

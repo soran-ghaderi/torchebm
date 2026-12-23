@@ -31,8 +31,8 @@ Key differences from Flow Matching:
 - Direction on the deprecated model-bound path: EqM learns $(\epsilon - x)$,
   FM learns $(x - \epsilon)$, and ODE sampling uses ``negate_velocity=True``
 
-The field-sign and clock conventions of both losses are tabulated in
-``docs/concepts/objectives.md``.
+The field-sign and time-input conventions of both losses are tabulated in
+``docs/concepts/training.md``.
 """
 
 from __future__ import annotations
@@ -48,7 +48,8 @@ from torchebm.core import (
     BaseScheduler,
     expand_t_like_x,
 )
-from torchebm.core.base_loss import BaseInterpolantLoss, _has_dtensor_params
+from torchebm.core.base_loss import BaseInterpolantLoss
+from torchebm.core.base_module import _has_dtensor_params
 from torchebm._deprecation import declare_deprecation
 from torchebm.losses.functional import equilibrium_matching_loss
 from torchebm.losses import (
@@ -104,8 +105,8 @@ class EquilibriumMatchingLoss(BaseInterpolantLoss):
     ``model`` (deprecated), it runs the training step itself as described
     below.
 
-    Supports an implicit formulation, where the model is a vector field that
-    need not be a gradient, and explicit ones, where the model is a scalar
+    Supports an implicit formulation, where the model is a general vector
+    field, and explicit ones, where the model is a scalar
     energy fitted through its gradient, with multiple prediction types and loss
     weighting schemes.
 
@@ -154,7 +155,7 @@ class EquilibriumMatchingLoss(BaseInterpolantLoss):
             ``target_multiplier``:
 
             - 'truncated' (default): $\min(1, (1-t)/(1-a))$, the EqM truncated decay
-            - 'linear': $1 - t$, the $a \to 0$ endpoint of the truncated dial
+            - 'linear': $1 - t$, the $a \to 0$ limit of the truncated decay
             - 'constant': $1$, the $a \to 1$ endpoint; with ``target_multiplier=1``
               and ``time_invariant=False`` this is exactly the negated Flow
               Matching objective (`FlowMatchingLoss(negate_velocity=True)`)

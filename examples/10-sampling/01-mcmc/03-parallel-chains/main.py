@@ -1,10 +1,8 @@
-"""Parallel chains: samplers are vectorized over the batch dimension.
+r"""Estimate the fraction of chains in each well.
 
-The 10,000 Langevin chains below advance as one tensor program, and on a GPU
-the same call runs millions of chains. Population statistics come from many
-parallel chains at once; contrastive divergence draws its negatives the same
-way. The target is a double well whose first coordinate has two symmetric
-modes, at -b and +b.
+A single batch advances 10,000 Langevin chains in a symmetric double well.
+A roughly even split between wells checks the final distribution across
+chains. It tells you little about how often individual chains switch wells.
 """
 
 import os

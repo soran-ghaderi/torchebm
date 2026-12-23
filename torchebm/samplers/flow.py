@@ -139,13 +139,13 @@ class FlowSampler(BaseSampler):
         diffusion \(\sigma_t\) and a last mean step of size 0.04.
 
         ```python
-        from torchebm.samplers import FlowSampler
+        from torchebm.samplers import ODESampler, SDESampler
 
         x = torch.randn(64, 4, 32, 32)
-        samples = FlowSampler()(model, x, model_kwargs={"y": y})
+        samples = ODESampler()(model, x, model_kwargs={"y": y})
 
-        sampler = FlowSampler(
-            mode="sde", diffusion_form="sigma", last_step="Mean", last_step_size=0.04
+        sampler = SDESampler(
+            diffusion_form="sigma", last_step="Mean", last_step_size=0.04
         )
         samples = sampler(model, x, n_steps=250, model_kwargs={"y": y})
         ```
@@ -848,4 +848,14 @@ class FlowSampler(BaseSampler):
         )
 
 
-__all__ = ["FlowSampler", "PredictionType"]
+def ODESampler(**kwargs) -> FlowSampler:
+    r"""Return a `FlowSampler` with `mode="ode"` for probability-flow sampling."""
+    return FlowSampler(mode="ode", **kwargs)
+
+
+def SDESampler(**kwargs) -> FlowSampler:
+    r"""Return a `FlowSampler` with `mode="sde"` for diffusion sampling."""
+    return FlowSampler(mode="sde", **kwargs)
+
+
+__all__ = ["FlowSampler", "ODESampler", "SDESampler", "PredictionType"]

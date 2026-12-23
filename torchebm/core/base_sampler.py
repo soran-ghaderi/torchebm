@@ -5,7 +5,7 @@ import torch
 from torch import nn
 
 from torchebm.core import BaseModel, Schedulable, TorchEBMModule
-from torchebm.models.functional import energy_gradient
+from torchebm.core.base_model import energy_gradient
 
 
 def _score_from_energy(
@@ -45,7 +45,7 @@ class BaseSampler(Schedulable, TorchEBMModule, ABC):
     consumes. Step sizes, noise scales and temperatures are `BaseScheduler`
     parameters set at construction, reset at every call and advanced once per
     step together with those of a `Schedulable` model such as
-    `InteractionModel`; `FlowSampler` also accepts a custom time grid per call.
+    `RepulsiveInteraction`; `FlowSampler` also accepts a custom time grid per call.
 
     Args:
         model (nn.Module): Deprecated. Model sampled by `sample()`; pass the

@@ -25,20 +25,23 @@
     <a href="https://pypi.org/project/torchebm/" target="_blank" title="Python Versions">
         <img alt="Python Versions" src="https://img.shields.io/pypi/pyversions/torchebm?style=flat-square">
     </a>
+    <a href="https://doi.org/10.5281/zenodo.22146744" target="_blank" title="DOI">
+        <img alt="DOI" src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.22146744-blue?style=flat-square">
+    </a>
 </p>
 
-<h1 align="center">⚡ TorchEBM: simulation-free, GPU-first generative modeling in PyTorch</h1>
-<h3 align="center">Composable primitives for scalable, stable training of EBMs, diffusion, flow matching, and equilibrium and energy matching.</h3>
+<h1 align="center">Scalable generative modeling in PyTorch</h1>
+<h3 align="center">EBMs - Diffusion - Flow matching - One-step generators</h3>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/soran-ghaderi/torchebm/master/docs/assets/animations/ebm_training_animation.gif" alt="An energy landscape being learned from data"/>
+  <img src="./docs/assets/images/mixed-field-matching/imagenet_samples.webp" alt="Generated images including a snow leopard, macaw, husky and tree frog"/>
   <br>
-  <em>An energy landscape learning to place its low-energy basins on the data.</em>
+  <em>ImageNet 256×256 samples from <a href="#trained-with-torchebm">MFM-XL/2</a>, trained with TorchEBM.</em>
 </p>
 
 ## What is ∇ TorchEBM 🍓?
 
-A PyTorch library of composable, GPU-first primitives for energy-based models, diffusion, flow matching, and equilibrium and energy matching. Every method is a composition of the same parts:
+Train generative models in PyTorch and generate new samples from noise. [Train your first flow](https://soran-ghaderi.github.io/torchebm/latest/getting_started/) or [compare training objectives](https://soran-ghaderi.github.io/torchebm/latest/examples/). The same components work across model families.
 
 | Component | Role | Package |
 |---|---|---|
@@ -49,7 +52,7 @@ A PyTorch library of composable, GPU-first primitives for energy-based models, d
 | **Sampler** | the dynamics that generate | `torchebm.samplers` |
 | **Integrator** | how the dynamics are discretized | `torchebm.integrators` |
 
-📚 [Documentation](https://soran-ghaderi.github.io/torchebm/) · 🧭 [Design and scope](https://soran-ghaderi.github.io/torchebm/latest/concepts/design/) · ⚡ [Benchmarks](https://soran-ghaderi.github.io/torchebm-benchmarks/)
+📚 [Documentation](https://soran-ghaderi.github.io/torchebm/) · 🧭 [Concepts](https://soran-ghaderi.github.io/torchebm/latest/concepts/) · ⚡ [Benchmarks](https://soran-ghaderi.github.io/torchebm-benchmarks/)
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/soran-ghaderi/torchebm/master/docs/assets/animations/8gaussians_flow.gif" alt="Equilibrium matching transporting noise onto eight gaussians" width="700"/>
@@ -68,8 +71,13 @@ A PyTorch library of composable, GPU-first primitives for energy-based models, d
 | `DenoisingScoreMatchingLoss` | match the score of noise-perturbed data | no |
 | `SlicedScoreMatchingLoss` | estimate the Hessian trace by random projections | no |
 | `FlowMatchingLoss` | regress a time-conditioned velocity onto the conditional velocity of a path | no |
-| `EquilibriumMatchingLoss` | regress a time-invariant field (implicit) or the gradient of a potential (EqM-E) onto the scaled path velocity; generate by ODE integration or fixed-point iteration | no |
-| `EnergyMatchingLoss` | one time-independent potential: optimal-transport flow warm-up, then contrastive sharpening of its Boltzmann density | phase two only |
+| `EquilibriumMatchingLoss` | regress a time-invariant field (implicit) or the gradient of an energy (EqM-E) onto the scaled path velocity; generate by ODE integration or fixed-point iteration | no |
+| `MixedFieldMatchingLoss` | one field with time input `min(t, a)`: a transport field below the threshold `a`, one time-invariant refinement field above it | no |
+| `EnergyMatchingLoss` | one time-invariant energy: OT flow matching, then a contrastive term with Langevin negatives | phase two only |
+| `ShortcutLoss` | a two-time model of the average velocity over a jump, trained by self-consistency of two half jumps | no |
+| `MeanFlowLoss` | a two-time model of the average velocity, trained by the MeanFlow identity; one-step generation | no |
+| `DriftingLoss` | a one-step generator whose samples are regressed onto stop-gradient targets moved by a drifting field, in the features of a pretrained encoder | one generator call |
+| `WFlowLoss` | a one-step generator trained along the Wasserstein gradient flow of a balanced or unbalanced Sinkhorn divergence, in the features of a pretrained encoder | two generator calls |
 
 ### Samplers (`torchebm.samplers`)
 
@@ -81,6 +89,8 @@ A PyTorch library of composable, GPU-first primitives for energy-based models, d
 | `GradientDescentSampler` | noise-free steps along the model's field: descent on an energy, fixed-point iteration on a general field |
 | `NesterovSampler` | the same steps with Nesterov momentum |
 | `FlowSampler` | continuous-time generation: `mode="ode"` (probability flow) or `mode="sde"` (diffusion), from velocity, score, or noise predictions |
+| `MixedFieldSampler` | transport up to the threshold `a`, then fixed-point iteration of the refinement field |
+| `FlowMapSampler` | one or a few jumps of a flow map |
 
 ### Numerical integrators (`torchebm.integrators`)
 
@@ -102,7 +112,7 @@ A PyTorch library of composable, GPU-first primitives for energy-based models, d
 
 ### And the rest
 
-Analytic energies (`GaussianModel`, `DoubleWellModel`, ...), `DiT` presets, `TimeConditionedMLP`, `ClassifierFreeGuidance`, `InteractionModel`, `ReplayBuffer`, `BaseTrainer`, schedulers, 2D datasets, CUDA kernels and mixed precision.
+`DiT` presets, `MLP`, `ClassifierFreeGuidance`, `RepulsiveInteraction`, `ReplayBuffer`, `BaseTrainer`, schedulers, 2D datasets, CUDA kernels and mixed precision.
 
 ## Install
 
@@ -138,7 +148,7 @@ samples = sampler(model, torch.randn_like(x1), n_steps=249, model_kwargs={"y": y
 ```
 
 <details>
-<summary>Full recipe as in the paper: VAE moments encoded once, EMA, guidance and decoding</summary>
+<summary>Full setup as in the paper: VAE moments encoded once, EMA, guidance and decoding</summary>
 
 ```python
 import torch
@@ -207,7 +217,7 @@ with torch.no_grad():
 
 ### Energy matching
 
-<a href="https://arxiv.org/abs/2504.10612">Energy Matching: Unifying Flow Matching and Energy-Based Models</a>, Balcerak et al. 2025. One time-independent potential: an OT flow warm-up, then contrastive sharpening near the data.
+<a href="https://arxiv.org/abs/2504.10612">Energy Matching: Unifying Flow Matching and Energy-Based Models</a>, Balcerak et al. 2025. One time-invariant energy: OT flow matching, then a contrastive term with Langevin negatives.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/soran-ghaderi/torchebm/master/docs/assets/images/papers/energy_matching_transport.png" alt="Action matching, OT flow matching, EBM and energy matching transporting eight gaussians onto two moons" width="820"/>
@@ -216,38 +226,37 @@ with torch.no_grad():
 </p>
 
 ```python
+import torch
 from torchebm.core import TemperatureScheduler
 from torchebm.couplings import SinkhornCoupling
+from torchebm.datasets import TwoMoonsDataset
 from torchebm.interpolants import LinearInterpolant
 from torchebm.losses import EnergyMatchingLoss
+from torchebm.models import MLP
 from torchebm.samplers import LangevinDynamics
+from torchebm.utils import energy_matching_inputs
 
-model = EnergyMLP(prediction_type=("energy", "score"))
+device = "cuda" if torch.cuda.is_available() else "cpu"
+data = TwoMoonsDataset(n_samples=8000, noise=0.05, device=device)
+model = MLP(in_dim=2, conditioning=None, prediction_type="energy").to(device)
 coupling, path = SinkhornCoupling(reg=0.01), LinearInterpolant()
 loss_fn = EnergyMatchingLoss(lambda_cd=2.0)
 optimizer = torch.optim.Adam(model.parameters(), lr=1e-4)
-langevin_sweep = LangevinDynamics(
-    step_size=0.01, noise_scale=TemperatureScheduler(epsilon_max=0.15, tau_star=0.8, n_steps=200)
-)
-langevin_hold = LangevinDynamics(step_size=0.01, noise_scale=0.15 ** 0.5)
+temperature = TemperatureScheduler(epsilon_max=0.15, n_steps=200)
+sweep = LangevinDynamics(step_size=0.01, noise_scale=temperature)
+hold = LangevinDynamics(step_size=0.01, noise_scale=temperature.epsilon_max**0.5)
 
 for step in range(22_000):
-    x1 = data[torch.randint(len(data), (128,))]
+    x1 = data.get_batch(128)
     x0, x1 = coupling(torch.randn_like(x1), x1)
-    t = torch.rand(len(x1))
-    x_t, u_t = path(x0, x1, t)
-    _, score = model(x_t)
-    if step < 20_000:
-        loss = loss_fn(score, u_t, t)
-    else:
-        negatives = torch.cat([langevin_sweep(model, x0[:64], n_steps=200),
-                               langevin_hold(model, x1[64:], n_steps=200)])
-        loss = loss_fn(score, u_t, t, model(x1)[0], model(negatives)[0])
+    inputs = energy_matching_inputs(
+        model, x0, x1, interpolant=path,
+        samplers=(sweep, hold) if step >= 20_000 else None,
+    )
+    loss = loss_fn(*inputs)
     optimizer.zero_grad(); loss.backward(); optimizer.step()
 
-temperature = TemperatureScheduler(epsilon_max=0.15, tau_star=0.8, n_steps=200, t_end=1.0)
-sampler = LangevinDynamics(step_size=0.01, noise_scale=temperature)
-samples = sampler(model, torch.randn(4000, 2), n_steps=200)
+samples = sweep(model, torch.randn(4000, 2, device=device), n_steps=200)
 ```
 
 ### Flow matching
@@ -261,25 +270,29 @@ samples = sampler(model, torch.randn(4000, 2), n_steps=200)
 </p>
 
 ```python
+import torch
+from torchebm.datasets import TwoMoonsDataset
 from torchebm.interpolants import LinearInterpolant
 from torchebm.losses import FlowMatchingLoss
-from torchebm.models import TimeConditionedMLP
+from torchebm.models import MLP
 from torchebm.samplers import FlowSampler
 
-model = TimeConditionedMLP(in_dim=2)
+device = "cuda" if torch.cuda.is_available() else "cpu"
+data = TwoMoonsDataset(n_samples=4000, noise=0.05, device=device)
+model = MLP(in_dim=2).to(device)
 path, loss_fn = LinearInterpolant(), FlowMatchingLoss()
 
-x1 = data[torch.randint(len(data), (256,))]
+x1 = data.get_batch(256)
 x0 = torch.randn_like(x1)
-t = torch.rand(len(x1))
+t = torch.rand(len(x1), device=device)
 x_t, u_t = path(x0, x1, t)
 loss = loss_fn(model(x_t, t), u_t)
 
 sampler = FlowSampler(interpolant="linear", integrator="heun")
-samples = sampler(model, torch.randn(1000, 2), n_steps=50)
+samples = sampler(model, torch.randn(1000, 2, device=device), n_steps=50)
 ```
 
-With `interpolant="vp"` and `mode="sde"`, the same sampler runs score-based diffusion (<a href="https://arxiv.org/abs/2011.13456">Song et al. 2021</a>):
+For score-based diffusion (<a href="https://arxiv.org/abs/2011.13456">Song et al. 2021</a>), train a separate model to predict noise on the variance-preserving path. Then use the SDE preset:
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/soran-ghaderi/torchebm/master/docs/assets/images/papers/score_sde_forward_reverse.png" alt="Forward SDE to a prior, reverse SDE and probability flow ODE back to data" width="820"/>
@@ -288,8 +301,12 @@ With `interpolant="vp"` and `mode="sde"`, the same sampler runs score-based diff
 </p>
 
 ```python
-sampler = FlowSampler(mode="sde", interpolant="vp", prediction_type="epsilon")
-samples = sampler(model, torch.randn(1000, 2), n_steps=250)
+from torchebm.samplers import SDESampler
+
+noise_model = MLP(in_dim=2, prediction_type="epsilon").to(device)
+# Train noise_model or load its weights before sampling.
+sampler = SDESampler(interpolant="vp", prediction_type="epsilon")
+samples = sampler(noise_model, torch.randn(1000, 2, device=device), n_steps=250)
 ```
 
 ### Optimal-transport couplings
@@ -320,13 +337,13 @@ x0, x1 = coupling(x0, x1)
 </p>
 
 ```python
-x0 = torch.randn(256, 2)
+x0 = torch.randn(256, 2, device=device)
 x1 = FlowSampler(integrator="heun")(model, x0, n_steps=50)
 ```
 
 ### Contrastive divergence
 
-<a href="https://www.cs.toronto.edu/~hinton/absps/tr00-004.pdf">Training products of experts by minimizing contrastive divergence</a>, Hinton 2002, with the deep-EBM recipe of <a href="https://arxiv.org/abs/1903.08689">Du & Mordatch 2019</a>. Push the energy down on data and up on short-run MCMC negatives.
+<a href="https://www.cs.toronto.edu/~hinton/absps/tr00-004.pdf">Training products of experts by minimizing contrastive divergence</a>, Hinton 2002, with the deep-EBM training setup of <a href="https://arxiv.org/abs/1903.08689">Du & Mordatch 2019</a>. Lowers the energy of data and raises it on short-run MCMC negatives.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/soran-ghaderi/torchebm/master/docs/assets/images/papers/contrastive_divergence_replay_buffer.png" alt="Replay buffer, Langevin negatives, and the CD objective" width="520"/>
@@ -336,27 +353,20 @@ x1 = FlowSampler(integrator="heun")(model, x0, n_steps=50)
 
 ```python
 import torch
-from torch import nn
-from torchebm.core import BaseModel
 from torchebm.datasets import TwoMoonsDataset
 from torchebm.losses import ContrastiveDivergenceLoss
+from torchebm.models import MLP
 from torchebm.samplers import LangevinDynamics
 
-class EnergyMLP(BaseModel):
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        self.net = nn.Sequential(nn.Linear(2, 128), nn.SiLU(), nn.Linear(128, 1))
-    def forward(self, x):
-        return self.net(x).squeeze(-1)
-
-data = TwoMoonsDataset(n_samples=3000, noise=0.05).get_data()
-model = EnergyMLP()
+device = "cuda" if torch.cuda.is_available() else "cpu"
+data = TwoMoonsDataset(n_samples=3000, noise=0.05, device=device)
+model = MLP(in_dim=2, hidden_dim=128, depth=1, conditioning=None, prediction_type="energy").to(device)
 sampler = LangevinDynamics(step_size=0.1, noise_scale=1.0)
 loss_fn = ContrastiveDivergenceLoss()
 optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
 
 for _ in range(1000):
-    batch = data[torch.randint(len(data), (256,))]
+    batch = data.get_batch(256)
     negatives = sampler(model, batch, n_steps=10)
     loss = loss_fn(model(batch), model(negatives))
     optimizer.zero_grad(); loss.backward(); optimizer.step()
@@ -367,7 +377,7 @@ Persistent CD (<a href="https://www.cs.toronto.edu/~tijmen/pcd/pcd.pdf">Tieleman
 ```python
 from torchebm.utils import ReplayBuffer
 
-buffer = ReplayBuffer(capacity=8192, sample_shape=(2,))
+buffer = ReplayBuffer(capacity=8192, sample_shape=(2,), device=device)
 negatives = sampler(model, buffer.sample(256), n_steps=10)
 buffer.add(negatives)
 ```
@@ -377,27 +387,39 @@ buffer.add(negatives)
 <a href="https://jmlr.org/papers/v6/hyvarinen05a.html">Estimation of non-normalized statistical models by score matching</a>, Hyvärinen 2005, with denoising (<a href="https://www.iro.umontreal.ca/~vincentp/Publications/smdae_techreport.pdf">Vincent 2011</a>) and sliced (<a href="https://arxiv.org/abs/1905.07088">Song et al. 2019</a>) variants.
 
 ```python
+import torch
+from torchebm.datasets import TwoMoonsDataset
 from torchebm.losses import DenoisingScoreMatchingLoss
+from torchebm.models import MLP, energy_gradient
 
-model = EnergyMLP(prediction_type="score")
-x = data[torch.randint(len(data), (256,))]
+device = "cuda" if torch.cuda.is_available() else "cpu"
+data = TwoMoonsDataset(n_samples=3000, noise=0.05, device=device)
+energy_model = MLP(in_dim=2, conditioning=None, prediction_type="energy").to(device)
+x = data.get_batch(256)
 noise = torch.randn_like(x)
-loss = DenoisingScoreMatchingLoss()(model(x + 0.1 * noise), -noise / 0.1)
+noisy = (x + 0.1 * noise).requires_grad_()
+score = -energy_gradient(energy_model(noisy), noisy, create_graph=True)
+loss = DenoisingScoreMatchingLoss()(score, -noise / 0.1)
 ```
 
-### Sampling an energy
+### Sampling a trained energy model
 
-Chains are a batch dimension, and the model is an argument of the call.
+<p align="center">
+  <img src="https://raw.githubusercontent.com/soran-ghaderi/torchebm/master/docs/assets/animations/ebm_training_animation.gif" alt="An energy landscape being learned from data"/>
+  <br>
+  <em>An energy landscape learning to place its low-energy basins on the data.</em>
+</p>
+
+Use the scalar `MLP` trained with [contrastive divergence](#contrastive-divergence) above. Each row of the initial noise starts a separate chain.
 
 ```python
 import torch
-from torchebm.core import GaussianModel
 from torchebm.samplers import LangevinDynamics
 
-model = GaussianModel(mean=torch.zeros(2), cov=torch.tensor([[1., .8], [.8, 1.]]))
+model.eval()
 sampler = LangevinDynamics(step_size=0.02, noise_scale=1.0)
 
-samples = sampler(model, torch.randn(10_000, 2), n_steps=500)
+samples = sampler(model, torch.randn(10_000, 2, device=device), n_steps=500)
 ```
 
 ### Hamiltonian Monte Carlo
@@ -408,7 +430,7 @@ samples = sampler(model, torch.randn(10_000, 2), n_steps=500)
 from torchebm.samplers import HamiltonianMonteCarlo
 
 sampler = HamiltonianMonteCarlo(step_size=0.1, n_leapfrog_steps=10)
-samples = sampler(model, torch.randn(1000, 2), n_steps=500)
+samples = sampler(model, torch.randn(1000, 2, device=device), n_steps=500)
 ```
 
 ### Riemannian manifold HMC
@@ -420,36 +442,34 @@ from torchebm.samplers import RiemannianManifoldHMC
 
 def metric_fn(x):
     scale = 1.0 + x.pow(2).sum(-1)[:, None, None]
-    return torch.eye(2).expand(x.shape[0], 2, 2) * scale
+    return torch.eye(2, device=x.device).expand(x.shape[0], 2, 2) * scale
 
 sampler = RiemannianManifoldHMC(metric_fn=metric_fn, step_size=0.05, n_leapfrog_steps=5)
-samples = sampler(model, torch.randn(1000, 2), n_steps=200)
+samples = sampler(model, torch.randn(1000, 2, device=device), n_steps=200)
 ```
 
 ## Examples
 
-Runnable and tested in CI: [`examples/`](https://github.com/soran-ghaderi/torchebm/tree/master/examples), also on the [website](https://soran-ghaderi.github.io/torchebm/latest/examples/).
+Browse the [examples on GitHub](https://github.com/soran-ghaderi/torchebm/tree/master/examples) or [read the walkthroughs](https://soran-ghaderi.github.io/torchebm/latest/examples/). CI smoke-tests the first three tiers.
 
-| Tier | You learn to |
+| Tier | Covers |
 |---|---|
-| [`00-foundations/`](https://github.com/soran-ghaderi/torchebm/tree/master/examples/00-foundations) | work with energies, datasets, schedulers, and interpolants |
-| [`10-sampling/`](https://github.com/soran-ghaderi/torchebm/tree/master/examples/10-sampling) | sample a fixed target with MCMC, parallel chains, integrators, and flows |
-| [`20-training/`](https://github.com/soran-ghaderi/torchebm/tree/master/examples/20-training) | learn a target: CD, persistent CD, score matching, equilibrium and energy matching, couplings |
-| [`90-showcase/`](https://github.com/soran-ghaderi/torchebm/tree/master/examples/90-showcase) | study end-to-end demos that push the components |
-
-```bash
-python examples/10-sampling/01-mcmc/01-langevin-101/main.py
-```
+| [`20-training/`](https://github.com/soran-ghaderi/torchebm/tree/master/examples/20-training) | training models on data: CD, score matching, equilibrium, mixed-field, energy and flow matching, couplings, flow maps and one-step generators |
+| [`00-foundations/`](https://github.com/soran-ghaderi/torchebm/tree/master/examples/00-foundations) | energies, datasets, schedulers and interpolants |
+| [`10-sampling/`](https://github.com/soran-ghaderi/torchebm/tree/master/examples/10-sampling) | sampling fixed, known targets: MCMC, parallel chains, integrators and flows |
+| [`90-showcase/`](https://github.com/soran-ghaderi/torchebm/tree/master/examples/90-showcase) | see Langevin sampling draw a logo and compare how numerical solvers trace a path |
 
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Developer Guide](https://soran-ghaderi.github.io/torchebm/latest/developer_guide/).
 
-## Built with TorchEBM
+## Trained with TorchEBM
 
 | Year | Paper | |
 |---|---|---|
 | 2026 | **Mixed-Field Matching** | Preprint soon |
+
+Used TorchEBM in your research? [Share your paper](https://github.com/soran-ghaderi/torchebm/discussions/new?category=show-and-tell) in GitHub Discussions and we may add it to this list.
 
 ## Citation
 
@@ -461,6 +481,7 @@ If TorchEBM helps your research, please ⭐️ the repository and cite it:
   title        = {{TorchEBM}: A Composable {PyTorch} Library for Energy-Based and Transport-Based Generative Modeling},
   year         = {2024},
   howpublished = {\url{https://github.com/soran-ghaderi/torchebm}},
+  doi          = {10.5281/zenodo.22146744},
 }
 ```
 

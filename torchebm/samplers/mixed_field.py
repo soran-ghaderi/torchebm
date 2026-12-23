@@ -14,19 +14,19 @@ class MixedFieldSampler(BaseSampler):
     r"""
     Sampler for mixed-field matching models (Ghaderi et al., 2026, Algorithm 2).
 
-    A field \(f_\theta(z, \tau)\) trained with `MixedFieldMatchingLoss` is a
-    time-conditioned transport field for \(t < a\) and one time-independent
+    A field \(f_\theta(x, \tau)\) trained with `MixedFieldMatchingLoss` is a
+    time-conditioned transport field for \(t < a\) and one time-invariant
     refinement field at \(\tau = a\). Starting from noise at \(t = 0\),
     transport integrates
 
     \[
-    \frac{dz}{dt} = \frac{1}{\lambda} f_\theta(z, t), \qquad 0 \le t \le a,
+    \frac{dx}{dt} = \frac{1}{\lambda} f_\theta(x, t), \qquad 0 \le t \le a,
     \]
 
     in ``n_steps`` steps of the integrator, and refinement iterates
 
     \[
-    z_{n+1} = z_n + \eta\, f_\theta(z_n, a), \qquad \eta = \frac{r (1 - a)}{\lambda},
+    x_{n+1} = x_n + \eta\, f_\theta(x_n, a), \qquad \eta = \frac{r (1 - a)}{\lambda},
     \]
 
     ``n_refinement_steps`` times. The step \(\eta\) contracts the residual to

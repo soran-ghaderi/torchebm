@@ -13,7 +13,7 @@ from torch.utils.data import DataLoader, TensorDataset
 from torchebm.core import BaseModel
 from torchebm.core.base_trainer import BaseTrainer
 from torchebm.losses import ContrastiveDivergence, EquilibriumMatchingLoss
-from torchebm.samplers import LangevinDynamics
+from torchebm.samplers import LangevinDynamics, ODESampler, SDESampler
 
 
 class QuadraticEnergy(BaseModel):
@@ -122,6 +122,23 @@ def test_cd_train_step_returns_device_tensors():
 # --------------------------------------------------------------------------- #
 # 3. CUDA: sampler / loss hot loops launch no host sync
 # --------------------------------------------------------------------------- #
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
+@pytest.mark.parametrize(
+    "preset, integrator", [(ODESampler, "heun"), (SDESampler, "euler_maruyama")]
+)
+def test_fixed_step_flow_is_sync_free_on_cuda(preset, integrator):
+    model = Field().cuda()
+    sampler = preset(integrator=integrator, device="cuda")
+    x = torch.randn(64, 2, device="cuda")
+    sampler(model, x, n_steps=5)
+    prev = torch.cuda.get_sync_debug_mode()
+    torch.cuda.set_sync_debug_mode("error")
+    try:
+        sampler(model, x, n_steps=5)
+    finally:
+        torch.cuda.set_sync_debug_mode(prev)
+
+
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
 def test_langevin_and_loss_are_sync_free_on_cuda():
     dev = torch.device("cuda")

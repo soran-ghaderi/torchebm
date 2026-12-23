@@ -10,7 +10,6 @@ import torch.nn as nn
 from torchebm.models.components import LabelEmbedder, MLPTimestepEmbedder
 
 _TWO_TIME_PREDICTION_TYPES = ("average_velocity", "flow_map")
-_PREDICTION_TYPES = ("velocity", "score", "epsilon", *_TWO_TIME_PREDICTION_TYPES)
 _GUIDANCE_CONDITIONING = (None, "scale", "scale_and_interval")
 
 
@@ -37,7 +36,7 @@ class _GuidanceScaleEmbedder(MLPTimestepEmbedder):
 class _ConditionalBackbone(nn.Module):
     r"""Base for backbones conditioned on summed t/y/cond embeddings.
 
-    Owns the pluggable timestep and label embedders, their validation, the
+    Holds the configurable timestep and label embedders, their validation, the
     conditioning-vector assembly, and the reference initialization of the
     default embedders, so every backbone exposes the same
     ``forward(x, t=None, y=None, *, cond=None)`` contract with identical
@@ -73,6 +72,7 @@ class _ConditionalBackbone(nn.Module):
     """
 
     prediction_type: str = "velocity"
+    _prediction_types = ("velocity", "score", "epsilon", *_TWO_TIME_PREDICTION_TYPES)
 
     def __init__(
         self,
@@ -90,9 +90,9 @@ class _ConditionalBackbone(nn.Module):
         prediction_type: str = "velocity",
     ):
         super().__init__()
-        if prediction_type not in _PREDICTION_TYPES:
+        if prediction_type not in self._prediction_types:
             raise ValueError(
-                f"prediction_type must be one of {_PREDICTION_TYPES}, "
+                f"prediction_type must be one of {self._prediction_types}, "
                 f"got {prediction_type!r}"
             )
         if guidance_conditioning not in _GUIDANCE_CONDITIONING:

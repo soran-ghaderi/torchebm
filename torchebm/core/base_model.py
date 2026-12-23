@@ -10,12 +10,41 @@ from torchebm.core.base_module import (
     _has_dtensor_params,
     _unexpected_init_args_message,
 )
-from torchebm.models.functional import energy_gradient
 
 try:
     from torch.distributed.tensor import DTensor, Replicate, Shard
 except ImportError:
     DTensor = Replicate = Shard = None
+
+
+def energy_gradient(
+    energy: torch.Tensor,
+    x: torch.Tensor,
+    create_graph: bool = False,
+) -> torch.Tensor:
+    r"""Differentiate a batch of scalar energies with respect to its inputs.
+
+    ``energy`` must be differentiably connected to ``x``. The corresponding
+    log-density score is ``-energy_gradient(energy, x)``.
+
+    Args:
+        energy: Per-sample energies.
+        x: Inputs used to compute ``energy``.
+        create_graph: Retain a differentiable gradient graph for training.
+
+    Returns:
+        The summed energy gradient with the same shape as ``x``.
+    """
+    if not energy.requires_grad:
+        raise RuntimeError("energy must be differentiably connected to x")
+
+    return torch.autograd.grad(
+        outputs=energy,
+        inputs=x,
+        grad_outputs=torch.ones_like(energy),
+        create_graph=create_graph,
+    )[0]
+
 
 _GRADIENT_DEPRECATION = declare_deprecation(
     name="BaseModel.gradient",
@@ -330,8 +359,6 @@ class BaseModel(TorchEBMModule, ABC):
                     "Cannot compute gradient: `forward` method did not use the "
                     "input `x` in a differentiable way."
                 )
-
-            from torchebm.models.functional import energy_gradient
 
             grad = energy_gradient(energy, x_for_grad)
 

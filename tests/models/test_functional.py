@@ -7,6 +7,13 @@ from torchebm.core import HarmonicModel
 from torchebm.models import energy_gradient
 
 
+def test_energy_gradient_is_reexported_at_both_import_paths():
+    from torchebm.core.base_model import energy_gradient as core_gradient
+    from torchebm.models.functional import energy_gradient as functional_gradient
+
+    assert energy_gradient is functional_gradient is core_gradient
+
+
 def test_energy_gradient_has_energy_sign_and_score_is_negative():
     x = torch.tensor([[1.0, -2.0], [3.0, 0.5]], requires_grad=True)
     energy = 0.5 * x.square().sum(dim=-1)

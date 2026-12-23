@@ -28,6 +28,10 @@ __all__ = [
     # Drifting
     "DriftingLoss",
     "drifting_features",
+    # W-Flow
+    "WFlowLoss",
+    # Stop-gradient
+    "StopGradientLoss",
     # Utilities
     "mean_flat",
     "get_interpolant",
@@ -55,6 +59,8 @@ _LAZY_IMPORTS = {
     "MeanFlowLoss": ".flow_map",
     "DriftingLoss": ".drifting",
     "drifting_features": ".drifting",
+    "WFlowLoss": ".w_flow",
+    "StopGradientLoss": ".stop_gradient",
     "mean_flat": ".loss_utils",
     "get_interpolant": ".loss_utils",
     "trimmed_mean": ".loss_utils",

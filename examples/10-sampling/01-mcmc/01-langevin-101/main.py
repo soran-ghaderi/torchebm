@@ -1,9 +1,8 @@
-"""Langevin Dynamics: sample a 2D energy by descending its gradient with noise.
+r"""Estimate the mean and covariance of a correlated Gaussian.
 
-    x <- x - step_size * grad E(x) + sqrt(2 * step_size) * noise_scale * eps
-
-The target is a correlated Gaussian, E(x) = 1/2 x^T Sigma^-1 x. The call runs
-2000 independent chains as one batch and returns their final points.
+The initial noise and the target Gaussian both have zero mean and unit
+marginal variance. The difference is the correlation. Look for an
+off-diagonal entry near 0.8 in the sample covariance.
 """
 
 import os

@@ -28,6 +28,8 @@ def test_all_public_loss_classes_can_be_constructed():
         "ShortcutLoss": losses.ShortcutLoss,
         "MeanFlowLoss": losses.MeanFlowLoss,
         "DriftingLoss": losses.DriftingLoss,
+        "WFlowLoss": losses.WFlowLoss,
+        "StopGradientLoss": lambda: losses.StopGradientLoss(torch.zeros_like),
         "MixedFieldMatchingLoss": losses.MixedFieldMatchingLoss,
     }
     public_classes = {

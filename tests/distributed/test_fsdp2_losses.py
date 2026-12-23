@@ -3,9 +3,10 @@ r"""Loss-family audit under FSDP2 (shard-inside pattern).
 First-order objectives run through FSDP2 hooks unchanged and must match an
 unsharded per-rank replica: contrastive divergence (k no-grad sampler
 forwards, two grad-tracked forwards, one backward), implicit EqM, mixed-field
-matching and the drifting loss on a sharded generator. Their
-parameter gradients follow the data-parallel convention: the sharded gradient
-equals the cross-rank mean of the per-rank reference gradients.
+matching, and the drifting, W-Flow and stop-gradient losses on a sharded
+generator. Their parameter gradients follow the data-parallel convention: the
+sharded gradient equals the cross-rank mean of the per-rank reference
+gradients.
 
 Objectives that backpropagate through an input-gradient built with
 `create_graph=True` (the Energy Matching flow term, explicit EqM energies)
@@ -30,6 +31,8 @@ from torchebm.losses import (
     EnergyMatchingLoss,
     EquilibriumMatchingLoss,
     MixedFieldMatchingLoss,
+    StopGradientLoss,
+    WFlowLoss,
 )
 from torchebm.samplers import LangevinDynamics
 
@@ -256,6 +259,69 @@ def _drifting_worker(rank, world_size, tmpdir):
 
 def test_drifting_loss_matches_unsharded_reference():
     for res in spawn_dist(_drifting_worker):
+        assert res["loss_err"] < 1e-6, res
+        assert res["grad_err"] < 1e-5, res
+
+
+def _w_flow_worker(rank, world_size, tmpdir, reg_marginal):
+    model, ref = _pair(Generator, world_size)
+    z = _local_batch(rank)
+    positive = torch.randn(2, 6, DIM).to(dist_device())
+    unconditional = torch.randn(2, 3, DIM).to(dist_device())
+    scale = torch.tensor([1.5, 2.5]).to(dist_device())
+    with torch.no_grad():
+        second_batch = model(torch.randn_like(z)).unflatten(0, (2, -1))
+    loss_fn = WFlowLoss(reg_marginal=reg_marginal)
+    loss = loss_fn(
+        model(z).unflatten(0, (2, -1)), positive, second_batch, unconditional, guidance_scale=scale
+    )
+    loss.backward()
+    ref_loss = loss_fn(
+        ref(z).unflatten(0, (2, -1)), positive, second_batch, unconditional, guidance_scale=scale
+    )
+    ref_loss.backward()
+    save_result(
+        tmpdir,
+        rank,
+        {
+            "loss_err": abs(loss.item() - ref_loss.item()),
+            "grad_err": _grad_err(model, ref, world_size),
+        },
+    )
+
+
+@pytest.mark.parametrize("reg_marginal", [None, 3.283], ids=["balanced", "unbalanced"])
+def test_w_flow_loss_matches_unsharded_reference(reg_marginal):
+    for res in spawn_dist(_w_flow_worker, args=(reg_marginal,)):
+        assert res["loss_err"] < 1e-6, res
+        assert res["grad_err"] < 1e-5, res
+
+
+def _midpoint_target(x, positive):
+    return 0.5 * (x + positive)
+
+
+def _stop_gradient_worker(rank, world_size, tmpdir):
+    model, ref = _pair(Generator, world_size)
+    z = _local_batch(rank)
+    positive = torch.randn(BATCH, DIM).to(dist_device())
+    loss_fn = StopGradientLoss(_midpoint_target)
+    loss = loss_fn(model(z), positive)
+    loss.backward()
+    ref_loss = loss_fn(ref(z), positive)
+    ref_loss.backward()
+    save_result(
+        tmpdir,
+        rank,
+        {
+            "loss_err": abs(loss.item() - ref_loss.item()),
+            "grad_err": _grad_err(model, ref, world_size),
+        },
+    )
+
+
+def test_stop_gradient_loss_matches_unsharded_reference():
+    for res in spawn_dist(_stop_gradient_worker):
         assert res["loss_err"] < 1e-6, res
         assert res["grad_err"] < 1e-5, res
 

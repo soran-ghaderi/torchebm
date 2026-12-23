@@ -64,6 +64,11 @@ class BenchSpec:
 # Per-component overrides (only needed when defaults are insufficient)
 # ---------------------------------------------------------------------------
 
+
+def _meanflow_target(u, du_ds, velocity, s, t):
+    return velocity + (t - s).unsqueeze(-1) * du_ds
+
+
 COMPONENT_OVERRIDES: Dict[str, Dict[str, Any]] = {
     # ── Integrators ──
     "LeapfrogIntegrator": {"needs_momentum": True},
@@ -176,6 +181,19 @@ COMPONENT_OVERRIDES: Dict[str, Dict[str, Any]] = {
     "ShortcutLoss": {"model_type": "velocity", "on_outputs": True},
     "MeanFlowLoss": {"model_type": "velocity", "on_outputs": True},
     "DriftingLoss": {"model_type": "velocity", "on_outputs": True},
+    "WFlowLoss": {
+        "model_type": "velocity",
+        "on_outputs": True,
+        "variants": {
+            "WFlowLoss": {},
+            "w_flow_unbalanced": {"init_kwargs": {"reg_marginal": 3.283}},
+        },
+    },
+    "StopGradientLoss": {
+        "model_type": "velocity",
+        "on_outputs": True,
+        "init_kwargs": {"target": _meanflow_target},
+    },
     "MixedFieldMatchingLoss": {"model_type": "velocity", "on_outputs": True},
     "EnergyMatchingLoss": {
         "model_type": "ebm",
@@ -803,6 +821,17 @@ def _step_drifting(loss_fn, model, x, device, dtype):
     return step
 
 
+def _step_w_flow(loss_fn, model, x, device, dtype):
+    positive = x.unflatten(0, (8, -1))
+
+    def step():
+        with torch.no_grad():
+            second_batch = model(torch.randn_like(x)).unflatten(0, (8, -1))
+        return loss_fn(model(torch.randn_like(x)).unflatten(0, (8, -1)), positive, second_batch)
+
+    return step
+
+
 def _step_energy_matching(loss_fn, model, x, device, dtype):
     path = LinearInterpolant()
     coupling = resolve_coupling("ot", default="ot", owner="benchmark")
@@ -827,6 +856,8 @@ _LOSS_FN_STEPS = {
     "ShortcutLoss": _step_shortcut,
     "MeanFlowLoss": _step_meanflow,
     "DriftingLoss": _step_drifting,
+    "WFlowLoss": _step_w_flow,
+    "StopGradientLoss": _step_meanflow,
 }
 
 

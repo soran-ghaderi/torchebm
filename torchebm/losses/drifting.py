@@ -59,8 +59,16 @@ class DriftingLoss(BaseLoss):
 
     \[
     L = \sum_j \big\|\tilde\phi_j(x) - \mathrm{sg}\big(\tilde\phi_j(x)
-        + \tilde V_j(\tilde\phi_j(x))\big)\big\|^2,
-    \qquad V = V^+_p - V^-_q,
+        + \tilde V_j(\tilde\phi_j(x))\big)\big\|^2.
+    \]
+
+    The drifting field is the mean shift toward the positives \(y^+ \sim p\)
+    minus the mean shift toward the negatives \(y^- \sim q\) under the kernel
+    \(k(x, y) = \exp(-\|x - y\| / \tau)\) (Eqs. 8 to 12):
+
+    \[
+    V(x) = \frac{\mathbb{E}_p[k(x, y^+)(y^+ - x)]}{\mathbb{E}_p[k(x, y^+)]}
+        - \frac{\mathbb{E}_q[k(x, y^-)(y^- - x)]}{\mathbb{E}_q[k(x, y^-)]},
     \]
 
     where the positives are data of the sample's class and the negatives

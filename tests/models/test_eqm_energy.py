@@ -15,7 +15,7 @@ import torch.nn as nn
 
 from torchebm.datasets import TwoMoonsDataset
 from torchebm.losses import EquilibriumMatchingLoss
-from torchebm.models import EqMEnergy, InteractionModel
+from torchebm.models import EqMEnergy, RepulsiveInteraction
 from torchebm.samplers import (
     FlowSampler,
     GradientDescentSampler,
@@ -133,7 +133,7 @@ def test_samplers_drive_eqm_energy(factory, mode):
 
 def test_interaction_model_wraps_explicit_energy():
     energy = EqMEnergy(LinearField(), "dot")
-    repulsive = InteractionModel(energy, sigma_w=4.0, strength=0.1)
+    repulsive = RepulsiveInteraction(energy, sigma_w=4.0, strength=0.1)
     out = GradientDescentSampler(repulsive, step_size=0.01).sample(
         x=torch.randn(16, 2), n_steps=4
     )

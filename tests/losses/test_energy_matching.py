@@ -21,6 +21,7 @@ from torchebm.core import (
     CouplingResult,
     TemperatureScheduler,
 )
+from torchebm.interpolants import LinearInterpolant
 from torchebm.losses import EnergyMatchingLoss
 from torchebm.losses.loss_utils import (
     compute_flow_weight,
@@ -28,6 +29,7 @@ from torchebm.losses.loss_utils import (
     trimmed_mean,
 )
 from torchebm.samplers import LangevinDynamics
+from torchebm.utils import energy_matching_inputs
 
 
 class QuadraticPotential(BaseModel):
@@ -53,6 +55,65 @@ class MLPPotential(BaseModel):
 
     def forward(self, x):
         return self.net(x).squeeze(-1)
+
+
+@pytest.mark.parametrize("batch_size", [1, 5, 8])
+@pytest.mark.parametrize("joint", [False, True])
+def test_energy_matching_inputs_match_explicit_training_loop(batch_size, joint):
+    model = MLPPotential()
+    x0, x1 = torch.randn(2, batch_size, 2)
+    path = LinearInterpolant()
+    loss_fn = EnergyMatchingLoss(cd_trim_fraction=0.0, cd_clamp=None)
+    sweep = LangevinDynamics(
+        step_size=0.01, noise_scale=TemperatureScheduler(epsilon_max=0.15, n_steps=3)
+    )
+    hold = LangevinDynamics(step_size=0.01, noise_scale=0.15**0.5)
+    inputs = energy_matching_inputs(
+        model,
+        x0,
+        x1,
+        interpolant=path,
+        samplers=(sweep, hold) if joint else None,
+        n_steps=3,
+        generator=torch.Generator().manual_seed(42),
+    )
+
+    rng = torch.Generator().manual_seed(42)
+    t = torch.rand(batch_size, generator=rng)
+    x_t, velocity = path(x0, x1, t)
+    noisy = (x_t + 0.1 * torch.randn_like(x_t, generator=rng)).requires_grad_()
+    score = -torch.autograd.grad(model(noisy).sum(), noisy, create_graph=True)[0]
+    expected = (score, velocity, t)
+    if joint:
+        half = batch_size // 2
+        chains = []
+        if half:
+            chains.append(sweep(model, x0[:half], n_steps=3, generator=rng))
+        chains.append(hold(model, x1[half:], n_steps=3, generator=rng))
+        expected += (model(x1), model(torch.cat(chains)))
+
+    torch.testing.assert_close(inputs, expected)
+    params = tuple(model.parameters())
+    actual_grad = torch.autograd.grad(loss_fn(*inputs), params)
+    expected_grad = torch.autograd.grad(loss_fn(*expected), params)
+    torch.testing.assert_close(actual_grad, expected_grad)
+
+
+def test_energy_matching_inputs_reject_vector_field():
+    x0, x1 = torch.randn(2, 4, 2)
+    with pytest.raises(ValueError, match="scalar energy"):
+        energy_matching_inputs(nn.Identity(), x0, x1, interpolant=LinearInterpolant())
+
+
+def test_energy_matching_inputs_without_smoothing():
+    x0, x1 = torch.randn(2, 4, 2)
+    t = torch.linspace(0, 1, 4)
+    path = LinearInterpolant()
+    inputs = energy_matching_inputs(
+        QuadraticPotential(), x0, x1, interpolant=path, t=t, sigma=0.0
+    )
+    x_t, velocity = path(x0, x1, t)
+    torch.testing.assert_close(inputs, (-x_t, velocity, t))
 
 
 class CountingSampler(LangevinDynamics):

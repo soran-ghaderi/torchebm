@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Each mark has a single foreground shape that follows the link state. -->
+  <g id="models">
+    <path fill="currentColor" d="M16 3 30 11 16 19 2 11Z"/>
+    <path fill="#989AA3" d="M2 15 16 23 30 15V20L16 28 2 20Z"/>
+  </g>
+
+  <g id="couplings">
+    <path fill="#989AA3" d="M16 6H7L1.25 16 7 26H12L14.6 21.5H9.6L6.4 16 9.6 10.5H13.4ZM16 26H25L30.75 16 25 6H20L17.4 10.5H22.4L25.6 16 22.4 21.5H18.6Z"/>
+    <path fill="currentColor" d="M12 14H22L20 18H10Z"/>
+  </g>
+
+  <g id="interpolants">
+    <path fill="#747680" d="M1 26 12.5 6H17L5.5 26Z"/>
+    <path fill="#AAACB5" d="M8 26 19.5 6H24L12.5 26Z"/>
+    <path fill="currentColor" d="M15 26 26.5 6H31L19.5 26Z"/>
+  </g>
+
+  <g id="losses">
+    <path fill="currentColor" d="M2 5H9L19.5 23 16 29Z"/>
+    <path fill="#989AA3" d="M30 5H23L17.25 14.85 20.75 20.85Z"/>
+  </g>
+
+  <g id="samplers">
+    <path fill="currentColor" d="M16 2 22 5.5V12.5L16 16 10 12.5V5.5Z"/>
+    <path fill="#989AA3" d="M8.5 15 14.5 18.5V25.5L8.5 29 2.5 25.5V18.5ZM23.5 15 29.5 18.5V25.5L23.5 29 17.5 25.5V18.5Z"/>
+  </g>
+
+  <g id="integrators">
+    <path fill="currentColor" d="M19.5 4H31L28 9H23.5L20 15H13Z"/>
+    <path fill="#989AA3" d="M12.5 28H1L4 23H8.5L12 17H19Z"/>
+  </g>
+</svg>
