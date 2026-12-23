@@ -60,7 +60,8 @@ from torchebm.core import (
     ConstantScheduler,
     TemperatureScheduler,
 )
-from torchebm.core.base_loss import BaseInterpolantLoss, _has_dtensor_params
+from torchebm.core.base_loss import BaseInterpolantLoss
+from torchebm.core.base_module import _has_dtensor_params
 from torchebm._deprecation import declare_deprecation
 from torchebm.losses.functional import (
     contrastive_divergence_loss,

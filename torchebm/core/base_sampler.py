@@ -5,7 +5,7 @@ import torch
 from torch import nn
 
 from torchebm.core import BaseModel, Schedulable, TorchEBMModule
-from torchebm.models.functional import energy_gradient
+from torchebm.core.base_model import energy_gradient
 
 
 def _score_from_energy(
