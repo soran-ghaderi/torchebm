@@ -1,7 +1,5 @@
 # Training
 
-Train a model, draw fresh samples and check how well they match the data.
-Start with **Flow Matching in 2D**. Try **MeanFlow in 2D** to generate in
-fewer steps, or **CD-k on Two Moons** to train a neural energy model.
-
-See [Training](../../concepts/training.md) for the objectives behind each model.
+These experiments compare training objectives and sampling methods on 2D
+datasets. On Two Moons, samples can sit close to the data and still miss
+an entire moon. The mixture examples also measure how often each mode is sampled.

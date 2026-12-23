@@ -1,9 +1,8 @@
-"""Energy functions: an energy E(x) defines a density p(x) proportional to exp(-E(x)).
+r"""Evaluate energy and score together.
 
-Each model maps points of shape (N, 2) to energies (N,); the negative gradient
--grad E is the score of the model density, which Langevin dynamics and
-gradient descent follow. Lower energy means higher probability. Built with prediction_type=("energy", "score"), one call returns
-both; the analytic models have closed-form scores.
+The same grid is evaluated under Gaussian, double-well and Rosenbrock energies.
+The score is the negative gradient of the energy, so a large score marks
+a steep slope, even where the energy itself is small.
 """
 
 import torch

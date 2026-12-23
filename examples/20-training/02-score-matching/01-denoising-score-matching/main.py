@@ -1,15 +1,11 @@
-"""Denoising Score Matching: train an energy without any MCMC sampling.
+r"""Fit the score of noisy Two Moons data.
 
-DSM (Vincent, 2011) perturbs data with Gaussian noise and matches the model
-score to the denoising direction, the score of the perturbation kernel
--noise / sigma; no negatives, no Hessian trace. sigma sets the smoothing
-bandwidth: the model learns the score of the noise-convolved data density, so
-too large blurs the moons and too small is noisy.
+Add Gaussian noise to Two Moons and fit the score by differentiating
+a scalar energy. The script compares energies on data and random points
+before running Langevin dynamics with the trained model.
 
-Differentiate the scalar energy to train on the score. The sampler computes
-the same score automatically. The run compares the mean energy on the data
-with that on uniform points in a box, then samples the trained energy with
-the Langevin sampler of the CD examples.
+For Gaussian perturbations, the target score is `-noise / sigma`
+(Vincent, 2011).
 """
 
 import os

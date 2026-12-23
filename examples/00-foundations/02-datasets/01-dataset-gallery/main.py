@@ -1,8 +1,8 @@
-"""Synthetic 2D benchmarks: the standard toy targets used across flow and EBM papers.
+r"""Inspect the shape and scale of each dataset.
 
-Each dataset stores points on construction. Use get_data() for the full
-tensor or get_batch(n) to sample stored rows. CheckerboardDataset and
-GaussianMixtureDataset also support sample(n) for fresh draws.
+Before swapping datasets in a training loop, check the coordinate scale.
+The script prints each dataset’s shape, mean, standard deviation and
+largest absolute coordinate. The grid takes a point count per axis.
 """
 
 import torch

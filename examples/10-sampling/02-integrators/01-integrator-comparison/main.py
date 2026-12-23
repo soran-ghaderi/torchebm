@@ -1,11 +1,8 @@
-"""Integrators: order of accuracy, measured against an exact ODE solution.
+r"""Halve the step size and measure the change in error.
 
-    dx/dt = A x with A = [[0, 1], [-1, 0]] is a harmonic oscillator whose exact
-    solution is a rotation; halving the step should shrink the error by 2^order.
-
-The registry constructs integrators by name, and samplers accept the same
-names through integrator="...". Euler is first order, Heun second and RK4
-fourth.
+After one period, a harmonic oscillator returns to its initial state.
+Compare the error after 100 and 200 steps. Once the error approaches
+floating-point precision, the ratio can depart from the theoretical order.
 """
 
 import math

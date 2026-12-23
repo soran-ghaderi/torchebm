@@ -1,12 +1,8 @@
-"""ODESampler: integrate a velocity field from noise to data.
+r"""Check the mean and standard deviation at different step counts.
 
-For a Gaussian target N(mu, s^2 I) under the linear path x_t = t x1 + (1-t) x0,
-the marginal velocity is closed-form:
-
-    u(x, t) = mu + (t s^2 - (1 - t)) / (t^2 s^2 + (1 - t)^2) * (x - t mu)
-
-Compare Euler integration at three step counts. The same sampler also
-accepts a trained velocity model.
+The velocity field for this Gaussian target is known exactly.
+Starting from the same noise, Euler takes 2, 8 or 64 steps.
+The remaining error in the sample statistics includes finite-sample variation.
 """
 
 import torch

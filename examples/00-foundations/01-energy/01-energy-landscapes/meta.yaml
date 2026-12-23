@@ -1,5 +1,4 @@
 title: "Energy Landscapes"
-summary: "An energy E(x) defines a density p(x) proportional to exp(-E(x)); evaluate it and its score -grad E(x)."
 order: 100
 difficulty: intro
 tags: [energy, 2d-energy]

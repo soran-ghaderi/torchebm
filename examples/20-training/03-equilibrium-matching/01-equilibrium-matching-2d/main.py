@@ -1,24 +1,8 @@
-"""Equilibrium Matching in 2D: one time-invariant field, two ways to sample it.
+r"""Compare field and energy models on Two Moons.
 
-EqM trains a time-invariant model toward c(t) u_t, the path velocity from noise
-to data scaled by a decay that vanishes at the data. This example trains two
-models on two moons:
-
-  - implicit: an MLP outputting the field f(x). ODESampler integrates
-    it as a velocity. GradientDescentSampler applies x <- x + eta f(x) for more
-    steps, iterating toward the field's attractors. The field can be
-    non-conservative.
-  - explicit (EqM-E): an MLP outputting a scalar energy E(x), trained through
-    its score -grad E, so its field is a gradient by construction. Sample by
-    descending E; wrap it in RepulsiveInteraction for diverse (repulsive)
-    sampling.
-
-Diverse sampling starts 64 chains from one point: plain gradient descent
-collapses them to one point, the repulsive W spreads them along the low-energy
-manifold. RepulsiveInteraction wraps the scalar MLP and the sampler
-differentiates E(x) - W(x). The strength
-keeps the per-step repulsion 2*s*B*dt/sigma_w^2 well below 1 (stable) yet
-strong enough to overcome the pull to a single point.
+One network predicts a vector field directly. The other learns an energy
+whose negative gradient gives the field. The last experiment starts
+particles close together and measures how much pairwise repulsion spreads them out.
 """
 
 import os

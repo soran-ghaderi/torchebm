@@ -1,11 +1,8 @@
-"""Interpolants: the time path x_t = alpha(t) x1 + sigma(t) x0 between noise and data.
+r"""Compare velocities along different paths between the same endpoints.
 
-    x0 ~ N(0, I) (source), x1 ~ data (target); the conditional velocity
-    u_t = d_alpha(t) x1 + d_sigma(t) x0 is the regression target of flow matching.
-
-alpha rises 0 -> 1 (data weight) and sigma falls 1 -> 0 (noise weight), so the
-endpoints are exact for every schedule: t=0 recovers x0, t=1 recovers x1. The
-call draws the path point and its conditional velocity.
+Fix a noise sample and a data point. Changing the interpolant changes
+both the position and the velocity target along the path. The script
+compares their mean norms halfway through the path.
 """
 
 import torch

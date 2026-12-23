@@ -1,5 +1,4 @@
-title: "FlowSampler on a Closed-Form Velocity Field"
-summary: "Integrate a closed-form velocity field from noise to a Gaussian target; measure the error of the sample mean and std against the number of steps."
+title: "ODE Sampling"
 order: 700
 difficulty: intermediate
 tags: [flow, sampling, integrator, interpolant]

@@ -1,5 +1,4 @@
-title: "Why Solver Choice Matters"
-summary: "Use TorchEBM’s integrators to spot two sampling pitfalls. A large step can distort a trajectory, and the wrong equations can send it along a different path."
+title: "Integrator Error"
 order: 1210
 difficulty: advanced
 tags: [integrators, leapfrog, ode, animation, showcase]

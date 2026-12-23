@@ -1,5 +1,4 @@
-title: "Energy Matching: the Paper's 2D Experiments"
-summary: "Reproduce the paper's 2D experiments: 8 Gaussians transported onto two moons, with trajectories, sample evolution, LID estimation, and repulsive diverse sampling."
+title: "Energy Matching Experiments"
 order: 1110
 difficulty: advanced
 tags: [energy-matching, training, ot, langevin, lid, 2d-energy]

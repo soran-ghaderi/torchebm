@@ -1,15 +1,11 @@
-"""Shortcut Models in 2D: one-step generation by self-consistency.
+r"""Combine flow matching with consistency across step sizes.
 
-A shortcut model (Frans et al., 2024) outputs the average velocity
-u(x_t, t, t + d) of a jump of size d, so one call jumps from noise to data.
-Training mixes two terms, as in the reference code:
+The training target for a long step comes from two shorter steps of
+the moving-average model. Sample the same noise in 1, 2, 4 and 128 steps
+and compare the median distance to Two Moons.
 
-    flow matching:     || u(x_t, t, t + 1/M) - (x1 - x0) ||^2
-    self-consistency:  || u(x_t, t, t + 2d) - sg((u1 + u2) / 2) ||^2
-
-where u1 and u2 are two jumps of size d from the EMA model. One eighth of each
-batch goes to self-consistency, with big jumps 2d in {1, 1/2, ..., 1/64} and t
-on the grid of 2d. FlowMapSampler then samples in 1, 2, 4 or 128 jumps.
+Shortcut models (Frans et al., 2024) use a flow matching target for
+the shortest interval.
 """
 
 import os

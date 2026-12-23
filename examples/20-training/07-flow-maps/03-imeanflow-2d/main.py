@@ -1,26 +1,11 @@
-"""Improved MeanFlow in 2D: one-step class-conditional generation with guidance as a model input.
+r"""Measure class accuracy at different guidance scales.
 
-Improved MeanFlow (Geng et al., 2025b) trains a MeanFlow model on the guided
-velocity
+Generate one sample per noise vector at three guidance scales, keeping
+the class labels fixed. Check both the fraction assigned to the correct
+Gaussian and the distance to its centre. Class accuracy alone can hide a loss of spread.
 
-    v_g = v + (1 - 1/w) (v_c - v_u),
-
-where v_c and v_u are the model's own conditional and unconditional
-velocities u(x_s, s, s), and gives the model the guidance scale w and the
-guidance interval as inputs (Algorithm 2). One model then samples at any
-scale in one step, with one forward pass per step. The JVP runs along the
-model's conditional velocity. As in the reference code (Lyy-iiis/imeanflow):
-50% of the time pairs with s < t, w drawn from p(w) ~ 1/w on [1, 8], the
-interval start uniform on [0, 1/2] and its end on [1/2, 1], no guidance
-outside the interval, 10% of the labels dropped, the adaptive weight with
-p = 1, and Adam with betas (0.9, 0.95). The ImageNet models also train an
-auxiliary velocity head (imf_dit_b_2 and the larger presets); this example
-uses u(x_s, s, s), the variant of Algorithm 1.
-
-The data are eight Gaussians on the unit circle, one class each. Samples in
-one step at w = 1, 2 and 4 are scored by the share that lands nearest to the
-center of its own class and by the median distance to that center, next to
-the same scores of the data.
+This version of Improved MeanFlow (Geng et al., 2025b) uses the
+same network for average and instantaneous velocities.
 """
 
 import os

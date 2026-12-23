@@ -1,27 +1,12 @@
-"""W-Flow in 2D: mode coverage of a one-step generator.
+r"""Compare rare mode coverage with Drifting.
 
-W-Flow (Han et al., 2026) trains a generator x = f(z) along the Wasserstein
-gradient flow of the Sinkhorn divergence: the loss regresses each generated
-sample onto its detached value moved by V = T(q, p) - T(q, q'), the
-difference of the barycentric projections of entropic transport plans onto
-the data and onto an independent second batch of generated samples
-(Eqs. 13 and 14). Each plan moves all of the generated mass, so the field
-also reaches modes that hold few samples. The paper shows this on a mixture
-of six large, concentrated modes and two small, distant ones, where Drifting
-models (Deng et al., 2026) drop the small modes (Sec. 4.3, Fig. 6a). The
-mixture is not published; here six modes of weight 0.16 on the unit circle
-and two of weight 0.02 at (0, 3) and (0, -3), all with standard deviation
-0.05. Both generators are the MLP of the drifting example, trained with the
-hyperparameters of the paper's FFHQ latent experiments (App. C): groups of 64
-generated and 64 data samples, regularization 0.02 with 10 Sinkhorn
-iterations, AdamW with learning rate 2e-4 and betas (0.9, 0.95), and
-gradients clipped at 5.0; 16 groups per step for 20,000 steps, the length of
-the paper's toy runs. The drifting loss uses its defaults.
+Two of the eight Gaussian components each carry just 2% of the probability.
+Compare W-Flow and Drifting on the same mixture. The reported share for
+the two rare modes should be close to 4% in total.
 
-Samples are scored by the total variation distance between the share of
-samples nearest to each mode and its weight, by the share on the two small
-modes (4% of the data), and by the root-mean-square distance to the nearest
-mode.
+The two losses use different fields to update the generated samples.
+W-Flow (Han et al., 2026) uses the gradient flow of the Sinkhorn
+divergence. Drifting (Deng et al., 2026) uses attraction and repulsion.
 """
 
 import os

@@ -1,5 +1,4 @@
-title: "From Noise to a Logo"
-summary: "Turn a logo into an energy function and use TorchEBM’s Langevin sampler to move 11,000 random points onto the letters."
+title: "Sampling an Image Density"
 order: 1200
 difficulty: intermediate
 tags: [langevin, annealed, animation, showcase]

@@ -1,7 +1,11 @@
-"""Transport an eight-Gaussian mixture to two moons with Energy Matching.
+r"""Estimate local dimension and test pairwise repulsion.
 
-Train a scalar potential, estimate the local dimension from its Hessian
-and compare Langevin samples with and without pairwise repulsion.
+The [Energy Matching experiments](https://arxiv.org/abs/2504.10612) transport
+a Gaussian mixture to Two Moons. The energy Hessian gives an estimate of
+local dimension. For the diversity comparison, 64 chains start at the same
+point. Compare their mean pairwise distance with and without repulsion.
+
+Run [`plot.py`](plot.py) to inspect the trajectories, Hessian spectrum and final samples.
 """
 
 import os

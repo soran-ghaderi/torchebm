@@ -1,7 +1,8 @@
-"""Train a scalar energy to generate two moons from Gaussian noise.
+r"""Fit one energy for transport and Langevin sampling.
 
-First fit the negative energy gradient to optimal transport displacements, then
-add contrastive divergence with temperature-scheduled Langevin samples.
+A single energy guides Gaussian noise towards Two Moons. Training first
+fits its negative gradient to transport displacements, then adds
+contrastive divergence. The sampler varies the temperature along the path.
 """
 
 import os

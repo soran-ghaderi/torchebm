@@ -1,5 +1,4 @@
 title: "Hamiltonian Monte Carlo"
-summary: "Hamiltonian Monte Carlo on a correlated Gaussian; compare 2, 10 and 50 leapfrog steps by gradient cost and the lag-1 autocorrelation of the chains."
 order: 450
 difficulty: intro
 tags: [hmc, sampling, mcmc, 2d-energy]

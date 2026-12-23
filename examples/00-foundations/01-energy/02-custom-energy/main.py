@@ -1,11 +1,8 @@
-"""Custom energies: a differentiable BaseModel subclass has an autograd score and works with every sampler.
+r"""Compute scores by differentiating a scalar energy.
 
-    E(x) defines p(x) proportional to exp(-E(x)); anything that maps (N, d) -> (N,)
-    and is differentiable is a valid energy, analytic or neural.
-
-Built with prediction_type=("energy", "score"), the call returns the energy and
-the autograd score -grad E together. The ring's minimum is the circle |x| = 2:
-zero score on the ring, a strong pull outside.
+For a ring of radius 2, the score should vanish at `(2, 0)` and point
+inwards at `(3, 0)`. The script computes the score from a custom
+`BaseModel` and shows how to do the same for an MLP.
 """
 
 import torch

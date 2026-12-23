@@ -1,5 +1,4 @@
 title: "Parallel Chains"
-summary: "10,000 Langevin chains as one batch in one call; statistics over many chains instead of one long chain."
 order: 500
 difficulty: intro
 tags: [langevin, sampling, mcmc, gpu, 2d-energy]

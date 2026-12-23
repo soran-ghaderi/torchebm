@@ -1,18 +1,9 @@
-"""Flow Matching in 2D: regress a velocity field, integrate it to sample.
+r"""Compare concatenation and adaLN-Zero on Two Moons.
 
-Conditional flow matching draws (x0, x1) pairs from noise and data, places
-x_t on the interpolant between them, and regresses the model onto the
-interpolant velocity u_t:
-
-    L = || v(x_t, t) - u_t ||^2
-
-The interpolant builds (x_t, u_t) in the loop, the loss compares the model
-output with u_t. Sampling integrates the learned velocity forward from noise
-with ODESampler (the field points noise -> data).
-
-The model is MLP, which carries DiT's adaLN-Zero conditioning
-on a vector stream by default; conditioning="concat" concatenates x with the
-timestep embedding instead. Both train here for comparison.
+Two MLPs learn a velocity field on Two Moons. One concatenates time
+features with the input and the other uses adaLN-Zero. The comparison
+fixes the initial noise and Euler step count, then measures median
+distance to the nearest training point.
 """
 
 import os

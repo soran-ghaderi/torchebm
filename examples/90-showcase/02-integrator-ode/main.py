@@ -1,26 +1,16 @@
-r"""Integrators against an exact or reference solution, as animations.
+r"""Separate step size error from model error.
 
-scene "oscillator"
-    q'' = -q from q(0) = 1, p(0) = 0, with exact solution q = cos t. Forward
-    Euler (EulerMaruyamaIntegrator without diffusion), Heun and RK4; Euler gains
-    energy and its amplitude grows, Heun and RK4 stay close to cos t.
+Compare Euler, Heun and RK4 on a harmonic oscillator with exact solution
+q(t) = cos(t). Halve the step size with `--scene oscillator --h 0.065`
+and compare the maximum position errors.
 
-scene "riemannian"
-    H(x, p) = x^2 / 2 + p^2 / (2 M(x)) + log M(x) / 2 with M(x) = 1 + x^2, a
-    non-separable Hamiltonian as in Riemann manifold HMC (Girolami and
-    Calderhead, 2011), against RK4 with a 20 times smaller step.
-    GeneralisedLeapfrogIntegrator takes the force and the velocity of H;
-    LeapfrogIntegrator takes only -U'(x) with unit mass, so it integrates the
-    separable Hamiltonian x^2 / 2 + p^2 / 2 instead.
+In the Riemannian HMC example (Girolami and Calderhead, 2011), the
+mass depends on position. Use `--scene riemannian` to see why reducing
+the step size cannot fix the error from assuming constant mass.
 
-ODESampler records the Runge-Kutta trajectories. The leapfrog methods
-advance position and momentum together with their step method.
-
-Run both scenes (MP4 and GIF), one scene with a still frame, or one scene
-without the GIF:
-    python main.py
-    python main.py --scene riemannian --still
-    python main.py --scene oscillator --no-gif
+Install `numpy` and `matplotlib` for GIFs and `imageio-ffmpeg` for MP4.
+Animations go to `assets/`. Use `--no-mp4` for GIFs only or `--still`
+to save the final frames.
 """
 
 from __future__ import annotations

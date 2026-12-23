@@ -1,5 +1,4 @@
 title: "Energy Matching in 2D"
-summary: "Reproduce the paper's two-moons experiment: a scalar potential trained with an OT flow matching warm-up and then contrastive divergence, sampled by integrating one SDE with a temperature schedule."
 order: 1100
 difficulty: intermediate
 tags: [energy-matching, training, ot, langevin, 2d-energy]

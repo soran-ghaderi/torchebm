@@ -1,10 +1,8 @@
-"""Hamiltonian Monte Carlo: leapfrog trajectories with Metropolis acceptance.
+r"""Measure lag-one autocorrelation at different trajectory lengths.
 
-HMC simulates Hamiltonian dynamics with a leapfrog integrator, then accepts or
-rejects the end point; longer trajectories decorrelate the chain more per
-transition but cost more gradient evaluations. On a Gaussian with correlation
-0.95, the run compares 2, 10 and 50 leapfrog steps (50 cost 25 times the
-gradients of 2 per transition) by the lag-1 autocorrelation of the chains.
+The target is a Gaussian with correlation 0.95. Compare 2, 10 and 50
+leapfrog steps per proposal. A lower lag-one autocorrelation is useful,
+but a longer trajectory also costs more gradient evaluations.
 """
 
 import os

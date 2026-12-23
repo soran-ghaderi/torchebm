@@ -1,10 +1,8 @@
-"""Schedulers: time-varying hyperparameters that samplers advance automatically.
+r"""Anneal the Langevin step size with a cosine schedule.
 
-Any parameter registered as Schedulable (step_size, noise_scale, ...) accepts a
-float or a BaseScheduler; the sampler calls step() once per iteration. A
-scheduler is a stateful value: step() advances it, get_value() reads it. The
-annealed Langevin run below decays its step size along a cosine, driven by the
-sampler itself.
+The first five values show how quickly each schedule decays. The Langevin
+run then uses a cosine schedule for the step size. Check the off-diagonal
+covariance against the target of 0.8.
 """
 
 import os

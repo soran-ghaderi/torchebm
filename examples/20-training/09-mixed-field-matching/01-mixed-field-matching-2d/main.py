@@ -1,27 +1,12 @@
-"""Mixed-field matching in 2D: mode proportions with and without the time input.
+r"""Compare mode frequencies with equilibrium matching.
 
-Mixed-field matching (Ghaderi et al., 2026) trains one field f(x, tau) on the
-time input tau = min(t, a): a flow-matching transport field below the
-threshold a, and one time-invariant refinement field above it. Equilibrium
-matching (Wang and Du, 2025) regresses the same truncated target with a
-constant time input. As in the paper's two-dimensional example (Sec. 4.5,
-App. D): five points on a regular pentagon of radius 0.5 with probabilities
-0.50, 0.20, 0.15, 0.10 and 0.05, a = 0.8, multiplier 4, and an endpoint
-penalty of weight 0.1 for both models, which differ only in the time input,
-set by max_time for mixed-field matching and time_invariant for equilibrium
-matching.
-Each model is an MLP with three hidden layers of 128 units on the point and
-five time features, trained with Adam at learning rate 1e-3 and batch 1024 for
-20,000 updates. The endpoint penalty is in-batch, with the share of clean
-rows of the ImageNet models, 4 in every 64, so 64 of the 1024 rows are clean
-examples; the paper's two-dimensional runs use a separate batch. Mixed-field
-matching samples with 128 Heun transport steps and 1,024 refinement steps at
-rate 1/4; equilibrium matching takes 1,024 steps of the same size,
-(1 - a) / 16.
+The five target points have unequal probabilities. Both models can place
+samples close to the points yet assign them different frequencies.
+RMS distance measures proximity. Total variation measures the error in those frequencies.
 
-Samples are scored by the total variation distance between the fraction of
-samples nearest to each point and its probability, and by the root-mean-square
-distance to the nearest point.
+Both runs use the same loss. Mixed-field matching (Ghaderi et al., 2026)
+uses time during transport. The equilibrium matching baseline
+(Wang and Du, 2025) keeps the field time-independent.
 """
 
 import math

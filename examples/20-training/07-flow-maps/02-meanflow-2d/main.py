@@ -1,16 +1,11 @@
-"""MeanFlow in 2D: one-step generation from the MeanFlow identity.
+r"""Measure distance to Two Moons after 1, 2 and 4 steps.
 
-A MeanFlow model (Geng et al., 2025) outputs the average velocity
-u(x_s, s, t) of the flow from time s to time t, so one call jumps from noise
-to data. Training regresses the model on the MeanFlow identity
+MeanFlow learns the average velocity over a time interval. A single step
+spans the full path from noise to Two Moons. The script splits that
+interval into two and four steps using the same model and initial noise.
 
-    u(x_s, s, t) = sg(v + (t - s) du/ds),
-
-where du/ds is the JVP of the model along (v, 1) in (x_s, s), computed by
-average_velocity_jvp on the pairs with s < t only. As in the reference
-code, 25% of the time pairs have s < t, drawn from a logit-normal, the loss
-uses the adaptive weight with p = 1, and Adam uses betas (0.9, 0.95).
-FlowMapSampler then samples in 1, 2 or 4 jumps.
+The time derivative in the MeanFlow objective (Geng et al., 2025)
+is a Jacobian-vector product computed by `average_velocity_jvp`.
 """
 
 import os

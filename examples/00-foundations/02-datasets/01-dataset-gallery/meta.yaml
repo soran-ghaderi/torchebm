@@ -1,5 +1,4 @@
 title: "Synthetic 2D Datasets"
-summary: "The eight synthetic 2D datasets of torchebm.datasets, their shared constructor arguments, and how to batch them."
 order: 200
 difficulty: intro
 tags: [dataset, 2d-energy]

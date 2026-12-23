@@ -1,5 +1,4 @@
 title: "Flow Matching in 2D"
-summary: "Learn the shape of Two Moons from data, then generate new points from noise with FlowSampler. Compare two ways of giving the network the current time."
 order: 800
 difficulty: intro
 tags: [flow-matching, training, flow]

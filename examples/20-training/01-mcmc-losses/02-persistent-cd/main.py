@@ -1,13 +1,11 @@
-"""Persistent CD: negative chains resume from a replay buffer across updates.
+r"""Resume negative chains from a replay buffer.
 
-Chains that persist across updates run for many more than k Langevin steps in
-total, at the same cost per update as CD-k. The buffer is the only
-difference from cd-k: chains start from it and their end points go back in,
-with 5% of each draw restarting from noise (Du and Mordatch, 2019). As
-training converges, E(neg) - E(data) approaches zero: the chains reach the
-model's own typical set, so the negative phase of the gradient is
-less biased than with chains restarted at the data. BaseTrainer(model,
-optimizer, loss_fn, sampler=sampler, buffer=buffer) runs the same loop.
+A replay buffer stores the endpoints of the Langevin chains.
+Sampling the next batch of negatives from that buffer lets a chain
+explore beyond the ten steps available in a single update.
+
+The buffer randomly restarts a fraction of chains from noise, as in
+Du and Mordatch (2019).
 """
 
 import os

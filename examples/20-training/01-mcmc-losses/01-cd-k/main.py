@@ -1,8 +1,8 @@
-"""Contrastive Divergence: train an energy model so data has low energy.
+r"""Initialise each Langevin chain at a training point.
 
-CD lowers E on real data and raises it on short-run MCMC "negatives" from the model:
-the sampler draws them from the current model with k Langevin steps started at
-the data batch (CD-10 here), and the loss is mean E(data) - mean E(negatives).
+Train an energy model on Two Moons. Each negative starts at a data point
+and takes ten Langevin steps. The printed loss is the mean energy
+difference between the data and these negatives.
 """
 
 import os

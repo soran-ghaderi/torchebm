@@ -1,23 +1,11 @@
-"""Drifting models in 2D: a one-step generator trained with the drifting loss.
+r"""Estimate the probability of each checkerboard square.
 
-Drifting models (Deng et al., 2026) train a generator x = f(eps) so that its
-samples stop drifting: the loss regresses each generated sample onto its
-detached value moved by the drifting field V = V+ - V-, which attracts it to
-the data and repels it from the other generated samples (Eqs. 6 to 12).
-Generation is one call of the generator, with no time input. As in the
-reference toy notebook (lambertae.github.io, projects/drifting/notebooks/
-drifting_model_demo.ipynb): a checkerboard, an MLP from 32-dimensional
-Gaussian noise with three hidden layers of 256 units and SiLU, 2048 data and
-2048 generated samples per step, Adam with learning rate 1e-3 and 2000
-steps. The loss is the one of the ImageNet models, with the feature and drift
-normalization and the temperatures 0.02, 0.05 and 0.2 (App. A.6); the
-notebook uses the field without normalization at temperature 0.05. Each step
-splits the batch into 32 groups of 64 generated and 64 data samples, one
-field each, the group size of the ImageNet models (Table 8).
+The generator maps noise to a checkerboard in one forward pass.
+Check the fraction of points on occupied squares, then the range across
+squares. A model can put every point on a valid square and still miss several squares.
 
-Samples are scored by the share that lands on the eight occupied squares and
-by the smallest and largest share of one square, next to the same scores of
-the data.
+The drifting field (Deng et al., 2026) attracts generated samples
+towards the data and repels them from one another.
 """
 
 import os

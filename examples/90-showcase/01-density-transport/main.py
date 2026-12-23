@@ -1,20 +1,16 @@
-r"""Annealed Langevin dynamics on an image density.
+r"""Sample the TorchEBM logo with annealed Langevin dynamics.
 
-The grayscale image, after a gamma of 2.2, is an unnormalized density rho(x) on
-[-1, 1]^2 and the energy is E(x) = -log rho(x), read by bilinear interpolation
-so autograd gives the score. 11,000 particles start uniform on the square, and
-LangevinDynamics samples them in six stages, with the image blurred by a
-Gaussian of radius 36 px down to 0.5 px and the step size and noise scale
-decreasing. --target selects the image: logo is rendered locally; galaxy,
-neuron and starry_night are downloaded from Wikimedia Commons. The GIF is
-written to assets/ next to this script.
+Annealed Langevin dynamics moves particles towards the strokes of the
+TorchEBM logo. Blurring the image gives particles far from the strokes a
+gradient to follow. As the image sharpens, the Langevin step size decreases.
 
-Run:
-    python main.py --target logo
-    python main.py --target galaxy
-    python main.py --target neuron
-    python main.py --target starry_night
-    python main.py --target all
+The default run writes `assets/density_transport_logo.gif` locally.
+Other targets (`--target galaxy`, `neuron` or `starry_night`) download images
+from Wikimedia Commons.
+
+```bash
+pip install numpy matplotlib pillow
+```
 """
 
 from __future__ import annotations
