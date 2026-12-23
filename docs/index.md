@@ -10,7 +10,7 @@ icon: octicons/home-fill-16
 ---
 
 <style>
-  .md-content h1:first-child { display: none; }
+  .md-content__inner > h1:first-of-type { display: none; }
 </style>
 
 <div class="home-top">
@@ -41,8 +41,6 @@ icon: octicons/home-fill-16
   </div>
 </div>
 
-
-
 <div class="home-badges">
   <a href="https://pypi.org/project/torchebm/"><img alt="PyPI" src="https://img.shields.io/pypi/v/torchebm?style=flat-square&label=pypi&color=3b82f6" loading="lazy"></a>
   <a href="https://github.com/soran-ghaderi/torchebm/blob/master/LICENSE"><img alt="License" src="https://img.shields.io/github/license/soran-ghaderi/torchebm?style=flat-square&color=14b8a6" loading="lazy"></a>
@@ -62,64 +60,58 @@ icon: octicons/home-fill-16
 
 ---
 
-## Overview
+## From noise to data { #in-action }
 
-Train a neural network on your data and generate new samples from noise.
-[Train your first flow](getting_started/index.md), explore
-[one-step generation with MeanFlow](examples/20-training/07-flow-maps/02-meanflow-2d.md)
-or [compare training objectives](examples/20-training/index.md).
-
----
-
-## In Action
-
-<div class="home-demos">
-  <figure class="home-demo">
-    <img src="assets/animations/8gaussians_flow.gif" alt="Equilibrium matching on eight gaussians" loading="lazy">
-    <figcaption>Eight-gaussians distribution</figcaption>
-  </figure>
-  <figure class="home-demo">
-    <img src="assets/animations/circles_flow.gif" alt="Equilibrium matching on circles" loading="lazy">
-    <figcaption>Circles distribution</figcaption>
-  </figure>
+<div class="generation" data-generation>
+  <div class="generation-heading">Each model starts with the same 2,048 noise samples. NFE counts model evaluations.</div>
+  <div class="generation-grid">
+    <div class="generation-card" data-method="flow">
+      <canvas width="480" height="480" role="img" aria-label="Flow Matching on Pinwheel"></canvas>
+      <div class="generation-info">
+        <span class="generation-tag">32 NFE</span>
+        <a href="examples/20-training/06-flow-matching/01-flow-matching-2d/" aria-label="Flow Matching example">Flow Matching <span aria-hidden="true">↗</span></a>
+        <span class="generation-detail">Pinwheel</span>
+      </div>
+    </div>
+    <div class="generation-card" data-method="mixed">
+      <canvas width="480" height="480" role="img" aria-label="Mixed-Field Matching on Checkerboard"></canvas>
+      <div class="generation-info">
+        <span class="generation-tag">12 NFE</span>
+        <a href="examples/20-training/09-mixed-field-matching/01-mixed-field-matching-2d/" aria-label="Mixed-Field Matching example">Mixed-Field Matching <span aria-hidden="true">↗</span></a>
+        <span class="generation-detail">Checkerboard</span>
+      </div>
+    </div>
+    <div class="generation-card" data-method="meanflow">
+      <canvas width="480" height="480" role="img" aria-label="MeanFlow on TorchEBM"></canvas>
+      <div class="generation-info">
+        <span class="generation-tag">1 NFE</span>
+        <a href="examples/20-training/07-flow-maps/02-meanflow-2d/" aria-label="MeanFlow example">MeanFlow <span aria-hidden="true">↗</span></a>
+        <span class="generation-detail">TorchEBM</span>
+      </div>
+    </div>
+    <div class="generation-card" data-method="drifting">
+      <canvas width="480" height="480" role="img" aria-label="Drifting on Eight Gaussians"></canvas>
+      <div class="generation-info">
+        <span class="generation-tag">1 NFE</span>
+        <a href="examples/20-training/08-one-step-generators/01-drifting-2d/" aria-label="Drifting example">Drifting <span aria-hidden="true">↗</span></a>
+        <span class="generation-detail">Eight Gaussians</span>
+      </div>
+    </div>
+  </div>
+  <div class="generation-controls" hidden>
+    <button type="button" data-toggle aria-label="Pause">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M5 4h5v16H5zm9 0h5v16h-5z"/><path class="play" d="M6 3v18l15-9z"/></svg>
+    </button>
+    <button type="button" data-replay aria-label="Replay">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.5 7M3 4v7h7"/></svg>
+    </button>
+    <input type="range" aria-label="Sampling progress" min="0" max="32" step="any" value="0">
+    <button type="button" data-target aria-pressed="false">Show target</button>
+  </div>
+  <span class="generation-status" role="status"></span>
 </div>
 
-<p class="home-demo-caption">Equilibrium matching with different interpolants transporting noise onto structured distributions.</p>
-
----
-
-## Core Components
-
-<p class="home-components-intro">Start with a PyTorch <code>nn.Module</code> and choose how to train it and draw samples.</p>
-
-<div class="home-components">
-  <a href="api/torchebm/models/">
-    <svg viewBox="0 0 32 32" aria-hidden="true"><use xlink:href="assets/images/components.svg#models"/></svg>
-    <span><strong>Models</strong>Use a diffusion transformer, a time-conditioned MLP or your own network.</span>
-  </a>
-  <a href="api/torchebm/couplings/">
-    <svg viewBox="0 0 32 32" aria-hidden="true"><use xlink:href="assets/images/components.svg#couplings"/></svg>
-    <span><strong>Couplings</strong>Pair noise with data at random or use optimal transport to reduce travel distance.</span>
-  </a>
-  <a href="api/torchebm/interpolants/">
-    <svg viewBox="0 0 32 32" aria-hidden="true"><use xlink:href="assets/images/components.svg#interpolants"/></svg>
-    <span><strong>Interpolants</strong>Define a path between each pair using a linear, cosine or diffusion schedule.</span>
-  </a>
-  <a href="api/torchebm/losses/">
-    <svg viewBox="0 0 32 32" aria-hidden="true"><use xlink:href="assets/images/components.svg#losses"/></svg>
-    <span><strong>Losses</strong>Train with contrastive divergence, score matching, flow matching or MeanFlow.</span>
-  </a>
-  <a href="api/torchebm/samplers/">
-    <svg viewBox="0 0 32 32" aria-hidden="true"><use xlink:href="assets/images/components.svg#samplers"/></svg>
-    <span><strong>Samplers</strong>Draw samples with Langevin dynamics, Hamiltonian Monte Carlo or a learned flow.</span>
-  </a>
-  <a href="api/torchebm/integrators/">
-    <svg viewBox="0 0 32 32" aria-hidden="true"><use xlink:href="assets/images/components.svg#integrators"/></svg>
-    <span><strong>Integrators</strong>Step through the dynamics with fixed or adaptive solvers, from Heun to Dopri5.</span>
-  </a>
-</div>
-
-<p class="home-component-links">More APIs <a href="api/torchebm/core/">Core</a> &middot; <a href="api/torchebm/datasets/">Datasets</a> &middot; <a href="api/torchebm/utils/">Utils</a> &middot; <a href="api/torchebm/cuda/">CUDA</a></p>
+[Train your first flow](getting_started/index.md) or [compare training objectives](examples/20-training/index.md).
 
 ---
 
@@ -129,89 +121,74 @@ or [compare training objectives](examples/20-training/index.md).
 pip install torchebm
 ```
 
-Train **EqM-XL/2** with
-[equilibrium matching](https://arxiv.org/abs/2510.02300) on ImageNet 256
-latents `x1` with labels `y` at times `t`:
+Train **DiT-S/2** with [Drifting](https://arxiv.org/abs/2602.04770) to generate
+ImageNet 256×256 latents in one forward pass.
 
-```python title="equilibrium_matching.py"
-model = dit_xl_2(input_size=32, in_channels=4, num_classes=1000, time_invariant=True)
-path, loss_fn = LinearInterpolant(), EquilibriumMatchingLoss()
-sampler = NesterovSampler(step_size=0.0017, momentum=0.3, lookahead_only=True,
-                          prediction_type="velocity")
+For one training step, group the VAE latents by class. On GPU, `real` has shape
+`(classes, samples, 4, 32, 32)` and `labels` holds one class ID per group.
 
-x_t, u_t = path(torch.randn_like(x1), x1, t)
-loss = loss_fn(model(x_t, y=y), u_t, t)
-samples = sampler(model, torch.randn_like(x1), n_steps=249, model_kwargs={"y": y})
+```python title="drifting.py"
+import torch
+from torchebm.losses import DriftingLoss
+from torchebm.models import dit_s_2
+
+model = dit_s_2(
+    input_size=32, in_channels=4, num_classes=1000, time_invariant=True
+).cuda()
+loss_fn = DriftingLoss()
+optimizer = torch.optim.AdamW(
+    model.parameters(), lr=4e-4, betas=(0.9, 0.95), weight_decay=0
+)
+
+groups, n = real.shape[:2]
+noise = torch.randn_like(real.flatten(0, 1))
+generated = model(noise, y=labels.repeat_interleave(n))
+loss = loss_fn(generated.reshape(groups, n, -1), real.flatten(2))
+
+optimizer.zero_grad()
+loss.backward()
+optimizer.step()
 ```
 
-??? example "Full setup as in the paper: VAE moments encoded once, EMA, guidance and decoding"
-
-    ```python title="train_imagenet.py"
-    import torch
-    from diffusers.models import AutoencoderKL
-    from torch.optim.swa_utils import AveragedModel, get_ema_multi_avg_fn
-    from torch.utils.data import DataLoader, TensorDataset
-    from torchvision import datasets, transforms
-    from torchebm.interpolants import LinearInterpolant
-    from torchebm.losses import EquilibriumMatchingLoss
-    from torchebm.models import ClassifierFreeGuidance, dit_xl_2
-    from torchebm.samplers import NesterovSampler
-
-    transform = transforms.Compose([
-        transforms.Resize(256),
-        transforms.CenterCrop(256),
-        transforms.ToTensor(),
-        transforms.Normalize([0.5, 0.5, 0.5], [0.5, 0.5, 0.5]),
-    ])
-    dataset = datasets.ImageFolder("imagenet/train", transform)
-    vae = AutoencoderKL.from_pretrained("stabilityai/sd-vae-ft-ema").cuda()
-
-    moments = torch.empty(len(dataset), 2, 8, 32, 32, dtype=torch.float16)
-    with torch.no_grad():
-        for i, (images, _) in enumerate(DataLoader(dataset, batch_size=256, num_workers=8)):
-            for mirror, view in enumerate([images, images.flip(-1)]):
-                latent = vae.encode(view.cuda()).latent_dist
-                moments[256 * i : 256 * i + len(view), mirror] = torch.cat([latent.mean, latent.std], 1)
-    labels = torch.tensor(dataset.targets)
-    loader = DataLoader(TensorDataset(moments, labels), batch_size=256, shuffle=True, drop_last=True)
-
-    model = dit_xl_2(
-        input_size=32, in_channels=4, num_classes=1000, class_dropout_prob=0.1,
-        time_invariant=True,
-    ).cuda()
-    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-4, weight_decay=0)
-    ema = AveragedModel(model, multi_avg_fn=get_ema_multi_avg_fn(0.9999))
-    path, loss_fn = LinearInterpolant(), EquilibriumMatchingLoss()
-
-    for epoch in range(1400):
-        for batch, y in loader:
-            mirror = torch.randint(2, (len(y),))
-            mean, std = batch[torch.arange(len(y)), mirror].cuda().float().chunk(2, dim=1)
-            x1, y = (mean + std * torch.randn_like(std)) * 0.18215, y.cuda()
-            x0, t = torch.randn_like(x1), torch.rand(len(x1), device="cuda")
-            x_t, u_t = path(x0, x1, t)
-            loss = loss_fn(model(x_t, y=y), u_t, t)
-            optimizer.zero_grad()
-            loss.backward()
-            optimizer.step()
-            ema.update_parameters(model)
-
-    guided = ClassifierFreeGuidance(
-        ema.module.eval(), guidance_scale=1.5, null_condition=1000, guide_channels=3
-    )
-    sampler = NesterovSampler(
-        step_size=0.0017, momentum=0.3, lookahead_only=True, prediction_type="velocity"
-    )
-    y = torch.randint(1000, (64,), device="cuda")
-    noise = torch.randn(64, 4, 32, 32, device="cuda")
-    latents = sampler(guided, noise, n_steps=249, model_kwargs={"y": y})
-    with torch.no_grad():
-        samples = vae.decode(latents / 0.18215).sample
-    ```
+This step matches the latents directly. The paper also matches features from a frozen encoder.
 
 <div class="home-actions" markdown="span">
-  [Try equilibrium matching in 2D :octicons-arrow-right-16:](examples/20-training/03-equilibrium-matching/01-equilibrium-matching-2d.md){ .md-button .home-secondary-btn }
+  [Feature matching and guidance :octicons-arrow-right-16:](api/torchebm/losses/drifting/#torchebm.losses.drifting.DriftingLoss){ .md-button .home-secondary-btn }
+  [Drifting in 2D :octicons-arrow-right-16:](examples/20-training/08-one-step-generators/01-drifting-2d.md){ .md-button .home-secondary-btn }
 </div>
+
+---
+
+## Core Components
+
+<div class="home-components">
+  <a href="api/torchebm/models/">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><use xlink:href="assets/images/components.svg#models"/></svg>
+    <span><strong>Models</strong>DiT and MLP</span>
+  </a>
+  <a href="api/torchebm/couplings/">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><use xlink:href="assets/images/components.svg#couplings"/></svg>
+    <span><strong>Couplings</strong>Random or optimal pairing</span>
+  </a>
+  <a href="api/torchebm/interpolants/">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><use xlink:href="assets/images/components.svg#interpolants"/></svg>
+    <span><strong>Interpolants</strong>Paths from noise to data</span>
+  </a>
+  <a href="api/torchebm/losses/">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><use xlink:href="assets/images/components.svg#losses"/></svg>
+    <span><strong>Losses</strong>Training objectives</span>
+  </a>
+  <a href="api/torchebm/samplers/">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><use xlink:href="assets/images/components.svg#samplers"/></svg>
+    <span><strong>Samplers</strong>MCMC and learned flows</span>
+  </a>
+  <a href="api/torchebm/integrators/">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><use xlink:href="assets/images/components.svg#integrators"/></svg>
+    <span><strong>Integrators</strong>Fixed and adaptive solvers</span>
+  </a>
+</div>
+
+<p class="home-component-links">More APIs <a href="api/torchebm/core/">Core</a> &middot; <a href="api/torchebm/datasets/">Datasets</a> &middot; <a href="api/torchebm/utils/">Utils</a> &middot; <a href="api/torchebm/cuda/">CUDA</a></p>
 
 ---
 
