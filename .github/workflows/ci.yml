@@ -5,10 +5,15 @@ on:
     branches:
       - master
       - main
+      - nightly
   pull_request:
     branches:
       - master
       - main
+      - nightly
+
+permissions:
+  contents: read
 
 jobs:
   test:

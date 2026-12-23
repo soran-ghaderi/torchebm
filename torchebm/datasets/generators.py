@@ -1,13 +1,12 @@
 r"""Dataset Generators Module."""
 
 import math
-import sys
 import warnings
 
 import torch
 from torch.utils.data import Dataset
 from abc import ABC, abstractmethod
-from typing import Optional, Union, Tuple
+from typing import Literal, Optional, Sequence, Union, Tuple
 
 # --- Base Class ---
 
@@ -15,6 +14,10 @@ from typing import Optional, Union, Tuple
 class BaseSyntheticDataset(Dataset, ABC):
     """
     Abstract base class for generating 2D synthetic datasets.
+
+    Subclasses draw every random number with ``generator=self.generator``, a
+    local `torch.Generator` seeded with ``seed`` (``None`` without a seed), so
+    a seed never changes the global random state.
 
     Args:
         n_samples (int): The total number of samples to generate.
@@ -40,22 +43,18 @@ class BaseSyntheticDataset(Dataset, ABC):
         self.data: Optional[torch.Tensor] = None  # Data will be stored here
         self._generate()  # Generate data upon initialization
 
-    def _seed_generators(self):
-        """Sets the random seeds for torch if a seed is provided."""
+    def _make_generator(self):
+        """Sets `self.generator`: a `torch.Generator` seeded with `seed`, or `None`."""
+        self.generator = None
         if self.seed is not None:
-            torch.manual_seed(self.seed)
-            # Seed NumPy only if already imported, so subclasses returning NumPy
-            # arrays stay reproducible without torchebm depending on numpy.
-            numpy = sys.modules.get("numpy")
-            if numpy is not None:
-                numpy.random.seed(self.seed)
-            # If using CUDA, also seed the CUDA generator
-            if torch.cuda.is_available() and (
-                isinstance(self.device, torch.device)
-                and self.device.type == "cuda"
-                or self.device == "cuda"
-            ):
-                torch.cuda.manual_seed_all(self.seed)  # Seed all GPUs
+            device = torch.get_default_device() if self.device is None else self.device
+            self.generator = torch.Generator(device=device).manual_seed(self.seed)
+
+    def _randn(self, like: torch.Tensor) -> torch.Tensor:
+        """Standard normal noise with the shape, device and dtype of `like`."""
+        return torch.randn(
+            like.shape, generator=self.generator, device=like.device, dtype=like.dtype
+        )
 
     @abstractmethod
     def _generate_data(self) -> torch.Tensor:
@@ -66,7 +65,7 @@ class BaseSyntheticDataset(Dataset, ABC):
 
     def _generate(self):
         """Internal method to handle seeding and call the generation logic."""
-        self._seed_generators()
+        self._make_generator()
         # Generate data using the subclass implementation
         generated_output = self._generate_data()
 
@@ -112,6 +111,25 @@ class BaseSyntheticDataset(Dataset, ABC):
             self._generate()
         return self.data
 
+    def get_batch(self, batch_size: int, *, replacement: bool = True) -> torch.Tensor:
+        r"""Draw a random batch from the stored points, with replacement by default."""
+        if batch_size <= 0 or (not replacement and batch_size > len(self)):
+            raise ValueError("Invalid batch_size for the requested sampling mode")
+        data = self.get_data()
+        if replacement:
+            indices = torch.randint(
+                len(self), (batch_size,), device=data.device, generator=self.generator
+            )
+        else:
+            indices = torch.randperm(
+                len(self), device=data.device, generator=self.generator
+            )[:batch_size]
+        return data.index_select(0, indices)
+
+    def nearest_distances(self, samples: torch.Tensor) -> torch.Tensor:
+        r"""Return the Euclidean distance from each sample to its nearest stored point."""
+        return torch.cdist(samples, self.get_data()).amin(dim=-1)
+
     def __len__(self) -> int:
         """Returns the number of samples in the dataset."""
         return self.n_samples
@@ -141,65 +159,124 @@ class BaseSyntheticDataset(Dataset, ABC):
 
 
 class GaussianMixtureDataset(BaseSyntheticDataset):
-    """
-    Generates a 2D Gaussian mixture dataset with components arranged in a circle.
+    r"""Isotropic Gaussian components at specified centers or on a circle.
+
+    By default the stored dataset has balanced component counts. Passing
+    `weights` draws independent component labels instead. `labels` contains
+    the component indices of the stored points in `get_data()` order.
 
     Args:
-        n_samples (int): The total number of samples.
-        n_components (int): The number of Gaussian components (modes).
-        std (float): The standard deviation of each Gaussian component.
-        radius (float): The radius of the circle on which the centers lie.
-        device (Optional[Union[str, torch.device]]): The device for the tensor.
-        dtype (torch.dtype): The data type for the tensor.
-        seed (Optional[int]): A random seed for reproducibility.
+        n_samples: Number of stored points.
+        n_components: Number of modes. Defaults to eight or the number of centers.
+        std: Standard deviation per coordinate. Zero gives a discrete mixture.
+        radius: Radius of the circle when centers are omitted.
+        device: Device for the points and labels.
+        dtype: Floating point dtype of the points.
+        seed: Optional local random seed.
+        centers: Custom component locations of shape `(n_components, 2)`.
+        weights: Nonnegative relative probabilities, one per component.
     """
 
     def __init__(
         self,
         n_samples: int = 2000,
-        n_components: int = 8,
+        n_components: Optional[int] = None,
         std: float = 0.05,
         radius: float = 1.0,
         device: Optional[Union[str, torch.device]] = None,
         dtype: torch.dtype = torch.float32,
         seed: Optional[int] = None,
+        *,
+        centers: Optional[torch.Tensor] = None,
+        weights: Optional[Sequence[float]] = None,
     ):
-        if n_components <= 0:
-            raise ValueError("n_components must be positive")
-        if std < 0:
-            raise ValueError("std must be non-negative")
-        self.n_components = n_components
+        if not math.isfinite(std) or std < 0:
+            raise ValueError("std must be non-negative and finite")
+        if centers is None:
+            n_components = 8 if n_components is None else n_components
+            centers = self.ring_centers(n_components, radius, device=device, dtype=dtype)
+        else:
+            centers = torch.as_tensor(centers, device=device, dtype=dtype)
+            if centers.ndim != 2 or centers.size(1) != 2 or not len(centers):
+                raise ValueError("centers must have shape (n_components, 2)")
+            if n_components is not None and n_components != len(centers):
+                raise ValueError("n_components must match the number of centers")
+        self.centers = centers
+        self.n_components = len(centers)
         self.std = std
         self.radius = radius
-        super().__init__(n_samples=n_samples, device=device, dtype=dtype, seed=seed)
-
-    def _generate_data(self) -> torch.Tensor:
-        # Logic from make_gaussian_mixture
-        # The trailing point is dropped because it duplicates theta=0.
-        thetas = torch.linspace(
-            0, 2 * math.pi, self.n_components + 1, device=self.device, dtype=self.dtype
-        )[:-1]
-        centers = torch.stack(
-            (self.radius * torch.cos(thetas), self.radius * torch.sin(thetas)), dim=1
+        self.weights = None
+        if weights is not None:
+            probs = torch.as_tensor(weights, device=centers.device, dtype=torch.float64)
+            if probs.shape != (self.n_components,):
+                raise ValueError("weights must have one entry per component")
+            total = probs.sum()
+            if not (torch.isfinite(total) & (total > 0) & (probs >= 0).all()):
+                raise ValueError("weights must be finite, nonnegative and have a positive sum")
+            self.weights = (probs / total).to(dtype=dtype)
+        super().__init__(
+            n_samples=n_samples, device=centers.device, dtype=dtype, seed=seed
         )
 
-        data = torch.empty(self.n_samples, 2, device=self.device, dtype=self.dtype)
-        samples_per_component = self.n_samples // self.n_components
-        remainder = self.n_samples % self.n_components
+    @staticmethod
+    def ring_centers(
+        n_components: int,
+        radius: float = 1.0,
+        *,
+        device: Optional[Union[str, torch.device]] = None,
+        dtype: torch.dtype = torch.float32,
+    ) -> torch.Tensor:
+        r"""Return equally spaced centers starting at `(radius, 0)`."""
+        if n_components <= 0:
+            raise ValueError("n_components must be positive")
+        angles = torch.linspace(
+            0, 2 * math.pi, n_components + 1, device=device, dtype=dtype
+        )[:-1]
+        return radius * torch.stack((angles.cos(), angles.sin()), dim=1)
 
-        current_idx = 0
-        for i in range(self.n_components):
-            num = samples_per_component + (1 if i < remainder else 0)
-            if num == 0:
-                continue
-            end_idx = current_idx + num
-            noise = torch.randn(num, 2, device=self.device, dtype=self.dtype) * self.std
-            data[current_idx:end_idx] = centers[i] + noise
-            current_idx = end_idx
+    def _points(self, labels: torch.Tensor) -> torch.Tensor:
+        points = self.centers.index_select(0, labels)
+        if self.std:
+            points.add_(self._randn(points), alpha=self.std)
+        return points
 
-        # Shuffle the data to mix components
-        data = data[torch.randperm(self.n_samples, device=self.device)]
-        return data
+    def sample(
+        self, n_samples: int, *, return_labels: bool = False
+    ) -> Union[torch.Tensor, Tuple[torch.Tensor, torch.Tensor]]:
+        r"""Draw fresh independent samples, optionally paired with component labels."""
+        if n_samples <= 0:
+            raise ValueError("n_samples must be positive")
+        if self.weights is None:
+            labels = torch.randint(
+                self.n_components, (n_samples,),
+                device=self.device, generator=self.generator,
+            )
+        else:
+            labels = torch.multinomial(
+                self.weights, n_samples, replacement=True, generator=self.generator
+            )
+        points = self._points(labels)
+        return (points, labels) if return_labels else points
+
+    def _generate_data(self) -> torch.Tensor:
+        if self.weights is not None:
+            points, self.labels = self.sample(self.n_samples, return_labels=True)
+            return points
+        indices = torch.randperm(
+            self.n_samples, generator=self.generator, device=self.device
+        )
+        self.labels = indices.remainder(self.n_components)
+        return self._points(self.labels)
+
+    def mode_statistics(self, samples: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        r"""Return the fraction assigned to each nearest center and the RMS distance."""
+        dtype = torch.promote_types(samples.dtype, torch.float32)
+        distance, nearest = torch.cdist(
+            samples.to(dtype), self.centers.to(dtype)
+        ).min(dim=1)
+        counts = distance.new_zeros(self.n_components)
+        counts.scatter_add_(0, nearest, torch.ones_like(distance))
+        return counts / len(samples), distance.square().mean().sqrt()
 
 
 class EightGaussiansDataset(BaseSyntheticDataset):
@@ -224,6 +301,8 @@ class EightGaussiansDataset(BaseSyntheticDataset):
         dtype: torch.dtype = torch.float32,
         seed: Optional[int] = None,
     ):
+        if not math.isfinite(std) or std < 0:
+            raise ValueError("std must be non-negative and finite")
         self.std = std
         self.scale = scale
         # Define the specific 8 centers
@@ -240,7 +319,8 @@ class EightGaussiansDataset(BaseSyntheticDataset):
                     (-diag, diag),
                     (-diag, -diag),
                 ],
-                dtype=torch.float32,
+                device=device,
+                dtype=dtype,
             )
             * self.scale
         )
@@ -248,9 +328,6 @@ class EightGaussiansDataset(BaseSyntheticDataset):
         super().__init__(n_samples=n_samples, device=device, dtype=dtype, seed=seed)
 
     def _generate_data(self) -> torch.Tensor:
-        # Similar logic to GaussianMixtureDataset but with fixed centers
-        centers_dev = self.centers_torch.to(device=self.device, dtype=self.dtype)
-
         data = torch.empty(self.n_samples, 2, device=self.device, dtype=self.dtype)
         samples_per_component = self.n_samples // self.n_components
         remainder = self.n_samples % self.n_components
@@ -261,11 +338,18 @@ class EightGaussiansDataset(BaseSyntheticDataset):
             if num == 0:
                 continue
             end_idx = current_idx + num
-            noise = torch.randn(num, 2, device=self.device, dtype=self.dtype) * self.std
-            data[current_idx:end_idx] = centers_dev[i] + noise
+            noise = (
+                torch.randn(
+                    num, 2, generator=self.generator, device=self.device, dtype=self.dtype
+                )
+                * self.std
+            )
+            data[current_idx:end_idx] = self.centers_torch[i] + noise
             current_idx = end_idx
 
-        data = data[torch.randperm(self.n_samples, device=self.device)]
+        data = data[
+            torch.randperm(self.n_samples, generator=self.generator, device=self.device)
+        ]
         return data
 
 
@@ -310,14 +394,16 @@ class TwoMoonsDataset(BaseSyntheticDataset):
             ),
             dim=1,
         )
-        data += torch.randn_like(data) * self.noise
+        data += self._randn(data) * self.noise
 
         return data
 
 
 class SwissRollDataset(BaseSyntheticDataset):
-    """
-    Generates a 2D Swiss roll dataset.
+    r"""A 2D spiral with Gaussian noise added before normalization.
+
+    Each draw is centered and scaled so its mean coordinate standard
+    deviation is 0.5. A single point or constant draw centers to zero.
 
     Args:
         n_samples (int): The number of samples.
@@ -343,18 +429,15 @@ class SwissRollDataset(BaseSyntheticDataset):
 
     def _generate_data(self) -> torch.Tensor:
         # Logic from make_swiss_roll
-        u = torch.rand(self.n_samples, device=self.device, dtype=self.dtype)
+        u = torch.rand(
+            self.n_samples, generator=self.generator, device=self.device, dtype=self.dtype
+        )
         t = self.arclength * math.pi * (1 + 2 * u)
         data = torch.stack((t * torch.cos(t), t * torch.sin(t)), dim=1)
-        data += torch.randn_like(data) * self.noise
+        data += self._randn(data) * self.noise
 
-        # Center and scale slightly (optional, can be done outside)
-        data = (data - data.mean(dim=0)) / (
-            data.std(dim=0).mean()
-            * 2.0  # Be careful with division by zero if std is ~0
-        )
-
-        return data
+        scale = 2 * data.std(dim=0, correction=int(self.n_samples > 1)).mean()
+        return (data - data.mean(dim=0)) / scale.clamp_min(torch.finfo(self.dtype).tiny)
 
 
 class CircleDataset(BaseSyntheticDataset):
@@ -385,32 +468,31 @@ class CircleDataset(BaseSyntheticDataset):
 
     def _generate_data(self) -> torch.Tensor:
         # Logic from make_circle
-        u = torch.rand(self.n_samples, device=self.device, dtype=self.dtype)
+        u = torch.rand(
+            self.n_samples, generator=self.generator, device=self.device, dtype=self.dtype
+        )
         angles = 2 * math.pi * u
         data = torch.stack(
             (self.radius * torch.cos(angles), self.radius * torch.sin(angles)), dim=1
         )
-        data += torch.randn_like(data) * self.noise
+        data += self._randn(data) * self.noise
 
         return data
 
 
 class CheckerboardDataset(BaseSyntheticDataset):
-    """
-    Generates points in a 2D checkerboard pattern using rejection sampling.
+    r"""Uniform points on alternating cells of a square checkerboard.
 
     Args:
-        n_samples (int): The target number of samples.
-        range_limit (float): Defines the square region `[-lim, lim] x [-lim, lim]`.
-        noise (float): Gaussian noise added after checkerboard rejection.
-            Noise blurs cell boundaries and can move a small fraction of
-            points into adjacent cells. With noise=0.01, approximately
-            1.45% of points can cross a cell boundary. Cells have size
-            1.0 because they are defined using torch.floor(), so
-            range_limit controls the number of cells rather than cell size.
-        device (Optional[Union[str, torch.device]]): The device for the tensor.
-        dtype (torch.dtype): The data type for the tensor.
-        seed (Optional[int]): A random seed for reproducibility.
+        n_samples: Number of stored points.
+        range_limit: Half-width of the square centered at the origin.
+        noise: Standard deviation of Gaussian noise added after sampling.
+        device: Device for the points.
+        dtype: Floating point dtype of the points.
+        seed: Optional local random seed.
+        cell_size: Side length of a cell. The origin is a cell corner.
+        parity: Occupied cells have an odd or even sum of grid indices,
+            computed by flooring each coordinate divided by `cell_size`.
     """
 
     def __init__(
@@ -421,34 +503,74 @@ class CheckerboardDataset(BaseSyntheticDataset):
         device: Optional[Union[str, torch.device]] = None,
         dtype: torch.dtype = torch.float32,
         seed: Optional[int] = None,
+        *,
+        cell_size: float = 1.0,
+        parity: Literal["odd", "even"] = "odd",
     ):
+        if not math.isfinite(range_limit) or range_limit <= 0:
+            raise ValueError("range_limit must be positive and finite")
+        if not math.isfinite(cell_size) or cell_size <= 0:
+            raise ValueError("cell_size must be positive and finite")
+        if parity not in ("odd", "even"):
+            raise ValueError("parity must be 'odd' or 'even'")
+        if not math.isfinite(noise) or noise < 0:
+            raise ValueError("noise must be non-negative and finite")
         self.range_limit = range_limit
         self.noise = noise
+        self.cell_size = cell_size
+        self.parity = parity
         super().__init__(n_samples=n_samples, device=device, dtype=dtype, seed=seed)
 
+    def sample(self, n_samples: int) -> torch.Tensor:
+        r"""Draw fresh points without changing the stored dataset.
+
+        Reflecting the other color across the horizontal axis preserves
+        area even for partially covered cells. On a grid line the reflection
+        keeps the same color, so move into the adjacent cell. For partial
+        cells keep both signs strictly inside the upper bound.
+        """
+        if n_samples <= 0:
+            raise ValueError("n_samples must be positive")
+        points = torch.rand(
+            n_samples, 2, generator=self.generator, device=self.device, dtype=self.dtype
+        ).mul_(2).sub_(1).mul_(self.range_limit)
+        if self.range_limit % self.cell_size:
+            limit = points.new_full((), self.range_limit)
+            interior = torch.nextafter(limit, -limit)
+            points.clamp_(-interior, interior)
+        scaled = points / self.cell_size
+        cells = scaled.floor()
+        parity = cells.sum(dim=1).remainder_(2)
+        y = points[:, 1]
+        reflected = torch.where(
+            scaled[:, 1] == cells[:, 1],
+            (-y - self.cell_size / 2).clamp_min(-self.range_limit),
+            -y,
+        )
+        y.copy_(torch.where(parity == int(self.parity == "odd"), y, reflected))
+        if self.noise:
+            points.add_(self._randn(points), alpha=self.noise)
+        return points
+
     def _generate_data(self) -> torch.Tensor:
-        # Logic from make_checkerboard
-        target = self.n_samples
-        # Estimate batch size needed (density is ~0.5)
-        batch_size = max(1000, int(target * 2.5))  # Generate more than needed per batch
+        return self.sample(self.n_samples)
 
-        collected_samples = []
-        n_collected = 0
-        while n_collected < target:
-            xy = (
-                torch.rand(batch_size, 2, device=self.device, dtype=self.dtype) * 2 - 1
-            ) * self.range_limit
+    def cell_fractions(self, samples: torch.Tensor) -> torch.Tensor:
+        r"""Fraction of all samples in each occupied cell, ordered by row.
 
-            keep = (torch.floor(xy[:, 0]) + torch.floor(xy[:, 1])) % 2 != 0
-            valid_points = xy[keep][: target - n_collected]
-
-            collected_samples.append(valid_points)
-            n_collected += valid_points.shape[0]
-
-        data = torch.cat(collected_samples, dim=0)
-        data += torch.randn_like(data) * self.noise
-
-        return data
+        Their sum is the share inside the checkerboard pattern. Noise may
+        put samples outside its bounds or in a cell of the opposite color.
+        """
+        half = math.ceil(self.range_limit / self.cell_size)
+        cells = (samples / self.cell_size).floor().long()
+        inside = (samples >= -self.range_limit) & (samples < self.range_limit)
+        occupied = cells.sum(dim=1).remainder(2) == int(self.parity == "odd")
+        valid = inside.all(dim=1) & occupied
+        index = (cells[:, 1] + half) * half + (cells[:, 0] + half) // 2
+        dtype = torch.promote_types(samples.dtype, torch.float32)
+        counts = samples.new_zeros(2 * half**2, dtype=dtype)
+        counts.scatter_add_(0, index.masked_fill(~valid, 0), valid.to(dtype))
+        return counts / len(samples)
 
 
 class PinwheelDataset(BaseSyntheticDataset):
@@ -461,7 +583,7 @@ class PinwheelDataset(BaseSyntheticDataset):
         noise (float): The standard deviation of the final additive Cartesian noise.
         radial_scale (float): Controls the maximum radius/length of the blades.
         angular_scale (float): Controls the standard deviation of the angle noise (thickness).
-        spiral_scale (float): Controls the tightness of the spiral.
+        spiral_scale (float): Twist in radians from the center to the tip of each arm.
         device (Optional[Union[str, torch.device]]): The device for the tensor.
         dtype (torch.dtype): The data type for the tensor.
         seed (Optional[int]): A random seed for reproducibility.
@@ -474,7 +596,7 @@ class PinwheelDataset(BaseSyntheticDataset):
         noise: float = 0.05,
         radial_scale: float = 2.0,
         angular_scale: float = 0.1,
-        spiral_scale: float = 5.0,
+        spiral_scale: float = 1.2,
         device: Optional[Union[str, torch.device]] = None,
         dtype: torch.dtype = torch.float32,
         seed: Optional[int] = None,
@@ -500,13 +622,23 @@ class PinwheelDataset(BaseSyntheticDataset):
                 continue
 
             t = torch.sqrt(
-                torch.rand(n_class_samples, device=self.device, dtype=self.dtype)
+                torch.rand(
+                    n_class_samples,
+                    generator=self.generator,
+                    device=self.device,
+                    dtype=self.dtype,
+                )
             )
             radii = t * self.radial_scale
             base_angle = class_idx * (2 * math.pi / self.n_classes)
             spiral_angle = self.spiral_scale * t
             angle_noise = (
-                torch.randn(n_class_samples, device=self.device, dtype=self.dtype)
+                torch.randn(
+                    n_class_samples,
+                    generator=self.generator,
+                    device=self.device,
+                    dtype=self.dtype,
+                )
                 * self.angular_scale
             )
             thetas = base_angle + spiral_angle + angle_noise
@@ -518,10 +650,12 @@ class PinwheelDataset(BaseSyntheticDataset):
             )
 
         data = torch.cat(all_points, dim=0)
-        data = data[torch.randperm(data.shape[0], device=self.device)]
+        data = data[
+            torch.randperm(data.shape[0], generator=self.generator, device=self.device)
+        ]
 
         if self.noise > 0:
-            data += torch.randn_like(data) * self.noise
+            data += self._randn(data) * self.noise
 
         return data
 
@@ -590,6 +724,7 @@ class GridDataset(BaseSyntheticDataset):
         device (Optional[Union[str, torch.device]]): The device for the tensor.
         dtype (torch.dtype): The data type for the tensor.
         seed (Optional[int]): A random seed for reproducibility (primarily affects noise).
+        bounds: Optional `((xmin, xmax), (ymin, ymax))` replacing `range_limit`.
     """
 
     def __init__(
@@ -599,10 +734,13 @@ class GridDataset(BaseSyntheticDataset):
         noise: float = 0.01,
         device: Optional[Union[str, torch.device]] = None,
         dtype: torch.dtype = torch.float32,
-        seed: Optional[int] = None,  # Seed mainly affects noise here
+        seed: Optional[int] = None,
+        *,
+        bounds: Optional[Tuple[Tuple[float, float], Tuple[float, float]]] = None,
     ):
         if n_samples_per_dim <= 0:
             raise ValueError("n_samples_per_dim must be positive")
+        self.bounds = bounds
         self.n_samples_per_dim = n_samples_per_dim
         self.range_limit = range_limit
         self.noise = noise
@@ -611,26 +749,24 @@ class GridDataset(BaseSyntheticDataset):
         super().__init__(n_samples=total_samples, device=device, dtype=dtype, seed=seed)
 
     def _generate_data(self) -> torch.Tensor:
-        # Create a more uniform grid spacing
-        coords = torch.linspace(
-            -self.range_limit,
-            self.range_limit,
-            self.n_samples_per_dim,
-            device=self.device,
-            dtype=self.dtype,
+        bounds = self.bounds
+        if bounds is None:
+            bounds = ((-self.range_limit, self.range_limit),) * 2
+        x, y = (
+            torch.linspace(
+                lower, upper, self.n_samples_per_dim, device=self.device, dtype=self.dtype
+            )
+            for lower, upper in bounds
         )
-
-        # Create the grid points
-        grid_x, grid_y = torch.meshgrid(coords, coords, indexing="ij")
-
-        # Stack the coordinates to form the 2D points
-        points = torch.stack([grid_x.flatten(), grid_y.flatten()], dim=1)
-
-        # Apply noise if specified
+        points = torch.cartesian_prod(x, y)
         if self.noise > 0:
-            points = points + torch.randn_like(points) * self.noise
-
+            points.add_(self._randn(points), alpha=self.noise)
         return points
+
+    def meshgrid(self) -> Tuple[torch.Tensor, torch.Tensor]:
+        r"""Return x and y coordinate matrices aligned with the stored points."""
+        n = self.n_samples_per_dim
+        return self.get_data().view(n, n, 2).unbind(dim=-1)
 
 
 # r"""

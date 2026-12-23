@@ -9,7 +9,7 @@ from torchebm.core import BaseModel, TemperatureScheduler
 from torchebm.models.wrappers import (
     ClassifierFreeGuidance,
     EqMEnergy,
-    InteractionModel,
+    RepulsiveInteraction,
 )
 from torchebm.samplers import FlowSampler, LangevinDynamics
 
@@ -66,7 +66,7 @@ def test_cfg_guide_channels_exceeds_output_clamps():
     assert torch.allclose(out, torch.full_like(out, 3.0))
 
 
-# InteractionModel (Energy Matching pairwise repulsion)
+# RepulsiveInteraction (Energy Matching pairwise repulsion)
 # =====================================================
 
 
@@ -75,9 +75,22 @@ class _Quadratic(BaseModel):
         return 0.5 * x.flatten(1).square().sum(dim=1)
 
 
+def test_interaction_model_is_deprecated_alias():
+    from torchebm.models import RepulsiveInteraction as public
+
+    with pytest.warns(
+        TorchEBMDeprecationWarning, match="InteractionModel.*RepulsiveInteraction"
+    ) as caught:
+        from torchebm.models import InteractionModel
+        from torchebm.models.wrappers import InteractionModel as legacy
+
+    assert len(caught) == 1
+    assert legacy is InteractionModel is public is RepulsiveInteraction
+
+
 def test_interaction_model_energy_two_points():
     """E_i = V(x_i) - 0.5 * (s / sigma_w^2) * sum_j ||x_i - x_j||^2."""
-    model = InteractionModel(_Quadratic(), sigma_w=1.0, strength=1.0)
+    model = RepulsiveInteraction(_Quadratic(), sigma_w=1.0, strength=1.0)
     x = torch.tensor([[0.0, 0.0], [1.0, 1.0]])
     # V = [0, 1]; ||x_0 - x_1||^2 = 2 -> W = [1, 1]; E = V - W = [-1, 0]
     energy = model(x)
@@ -86,7 +99,7 @@ def test_interaction_model_energy_two_points():
 
 def test_interaction_model_zero_strength_matches_base():
     base = _Quadratic()
-    model = InteractionModel(base, sigma_w=1.0, strength=0.0)
+    model = RepulsiveInteraction(base, sigma_w=1.0, strength=0.0)
     x = torch.randn(8, 2)
     assert torch.allclose(model(x), base(x), atol=1e-6)
 
@@ -96,7 +109,7 @@ def test_interaction_model_gradient_analytic():
 
     For B = 2, s = sigma_w = 1: d(sum E)/dx_0 = x_0 - 2 * (x_0 - x_1).
     """
-    model = InteractionModel(_Quadratic(), sigma_w=1.0, strength=1.0)
+    model = RepulsiveInteraction(_Quadratic(), sigma_w=1.0, strength=1.0)
     x = torch.tensor([[0.5, -0.5], [1.5, 2.0]])
     grad = model.gradient(x)
     x0, x1 = x[0], x[1]
@@ -109,7 +122,7 @@ def test_interaction_model_scheduler_advances_with_sampler():
     strength = TemperatureScheduler(
         epsilon_max=0.1, tau_star=0.5, n_steps=10, sqrt=False
     )
-    model = InteractionModel(_Quadratic(), sigma_w=1.0, strength=strength)
+    model = RepulsiveInteraction(_Quadratic(), sigma_w=1.0, strength=strength)
     sampler = LangevinDynamics(model=model, step_size=0.01, noise_scale=1.0)
     sampler.sample(x=torch.randn(4, 2), n_steps=7)
     assert strength.step_count == 7
@@ -121,7 +134,7 @@ def test_interaction_model_repulsion_increases_spread():
     def spread(strength):
         torch.manual_seed(0)
         x_init = torch.randn(16, 2) * 0.01
-        model = InteractionModel(_Quadratic(), sigma_w=1.0, strength=strength)
+        model = RepulsiveInteraction(_Quadratic(), sigma_w=1.0, strength=strength)
         sampler = LangevinDynamics(model=model, step_size=0.01, noise_scale=0.01)
         samples = sampler.sample(x=x_init, n_steps=50)
         return torch.cdist(samples, samples).mean()
@@ -131,7 +144,7 @@ def test_interaction_model_repulsion_increases_spread():
 
 def test_interaction_model_invalid_sigma_w():
     with pytest.raises(ValueError, match="sigma_w"):
-        InteractionModel(_Quadratic(), sigma_w=0.0)
+        RepulsiveInteraction(_Quadratic(), sigma_w=0.0)
 
 
 # The sampler call: sampler(model, x, ...)
@@ -222,11 +235,11 @@ def test_cfg_over_a_score_model_matches_the_guided_energy():
 
 def test_interaction_model_rejects_a_score_potential():
     with pytest.raises(ValueError, match="prediction_type"):
-        InteractionModel(_Quadratic(prediction_type="score"), sigma_w=1.0)
+        RepulsiveInteraction(_Quadratic(prediction_type="score"), sigma_w=1.0)
 
 
 def test_interaction_model_score_output_is_the_negative_gradient():
-    model = InteractionModel(
+    model = RepulsiveInteraction(
         _Quadratic(), sigma_w=1.0, strength=1.0, prediction_type="score"
     )
     x = torch.tensor([[0.5, -0.5], [1.5, 2.0]])
@@ -237,7 +250,7 @@ def test_interaction_model_schedule_advances_with_the_call():
     strength = TemperatureScheduler(
         epsilon_max=0.1, tau_star=0.5, n_steps=10, sqrt=False
     )
-    model = InteractionModel(_Quadratic(), sigma_w=1.0, strength=strength)
+    model = RepulsiveInteraction(_Quadratic(), sigma_w=1.0, strength=strength)
     sampler = LangevinDynamics(step_size=0.01, noise_scale=1.0)
     sampler(model, torch.randn(4, 2), n_steps=7)
     assert strength.step_count == 7

@@ -1,6 +1,7 @@
 r"""Deprecation machinery: self-registering metadata, warnings, removal windows.
 
-A deprecation is declared where it lives, via `deprecated` (classes and
+A deprecation is declared in the module that defines the deprecated object,
+via `deprecated` (classes and
 functions) or a module-level `declare_deprecation` (in-function paths).
 Declaring registers a `DeprecationInfo` in `DEPRECATIONS` at import time;
 ``tests/test_deprecations.py`` imports every package module, cross-checks
@@ -8,10 +9,10 @@ each declaration site against this registry, and fails the suite once a
 removal window closes. A removal release is written down only when one is
 planned, as ``until``.
 
-Window rule (the policy's single home): a window closes only when BOTH
+Window rule (defined only here): a window closes only when BOTH
 conditions hold, releases and calendar time.
 
-- Releases: ``since`` is the first release that ships the warning; stamp
+- Releases: ``since`` is the first release that includes the warning; stamp
   the upcoming release when declaring (if another release lands first,
   re-stamp on merge). The window stays open for ``grace`` releases starting
   at ``since`` (the release automation bumps one patch per release) and

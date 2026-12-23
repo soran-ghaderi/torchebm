@@ -645,7 +645,6 @@ class BaseContrastiveDivergence(BaseLoss):
             torch.Tensor: Negative samples.
         """
         if not self.persistent or not self.buffer_initialized:
-            # For non-persistent CD, just return random noise
             return torch.randn(
                 (batch_size,) + data_shape,
                 dtype=self.dtype,
@@ -694,7 +693,7 @@ class BaseContrastiveDivergence(BaseLoss):
 
         batch_size = samples.shape[0]
 
-        # FIFO strategy — use cached Python int to avoid GPU sync every step
+        # FIFO strategy: use cached Python int to avoid GPU sync every step
         ptr = self._buffer_ptr_int
 
         if batch_size >= self.buffer_size:

@@ -90,12 +90,9 @@ class RK438Integrator(BaseRungeKuttaIntegrator):
 
     A 4-stage, 4th-order explicit method, presented by Kutta (1901) as an
     alternative to the classical RK4.  Like the classical RK4 it is
-    fixed-step only (no embedded error pair), but its coefficients
-    distribute the stage evaluations differently — the nodes are at
+    fixed-step only (no embedded error pair), but its nodes are at
     \(0, \tfrac{1}{3}, \tfrac{2}{3}, 1\) instead of \(0, \tfrac{1}{2},
-    \tfrac{1}{2}, 1\).  In exchange for a slightly larger truncation-error
-    constant, the method exhibits smaller error coefficients on certain
-    stiff problems and is sometimes preferred for its symmetry.
+    \tfrac{1}{2}, 1\).
 
     The update rule computes four stages and combines them:
 

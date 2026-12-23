@@ -1,16 +1,13 @@
-"""Model namespace.
+"""Neural network backbones, wrappers and their components.
 
-TorchEBM is designed for plug-and-play experimentation:
-- try different losses with the same backbone
-- try different backbones with the same loss
-- use samplers as long as the model signature matches
-
-This package therefore exposes *reusable building blocks* under
-`torchebm.models.components` and a small set of generic backbones/wrappers.
+A backbone can be trained with different losses, a loss can train different
+backbones, and a sampler works with any model whose call signature matches.
+The layers the backbones are built from are in `torchebm.models.components`.
 """
 
 __all__ = [
     "DiT",
+    "MLP",
     "TimeConditionedMLP",
     "dit_s_2",
     "dit_s_4",
@@ -29,6 +26,7 @@ __all__ = [
     "imf_dit_l_2",
     "imf_dit_xl_2",
     "ClassifierFreeGuidance",
+    "RepulsiveInteraction",
     "InteractionModel",
     "EqMEnergy",
     "energy_gradient",
@@ -48,6 +46,7 @@ __all__ = [
 
 _LAZY_IMPORTS = {
     "DiT": ".dit",
+    "MLP": ".mlp",
     "TimeConditionedMLP": ".mlp",
     "dit_s_2": ".dit",
     "dit_s_4": ".dit",
@@ -66,6 +65,7 @@ _LAZY_IMPORTS = {
     "imf_dit_l_2": ".dit",
     "imf_dit_xl_2": ".dit",
     "ClassifierFreeGuidance": ".wrappers",
+    "RepulsiveInteraction": ".wrappers",
     "InteractionModel": ".wrappers",
     "EqMEnergy": ".wrappers",
     "energy_gradient": ".functional",

@@ -1,30 +1,16 @@
-r"""Integrators vs. the exact solution: TorchEBM v0.6.0 announcement animations.
+r"""Separate step size error from model error.
 
-Two NeurIPS-style time-series scenes that race TorchEBM's numerical integrators
-against a ground-truth solution, rendered on the dark brand theme.
+Compare Euler, Heun and RK4 on a harmonic oscillator with exact solution
+q(t) = cos(t). Halve the step size with `--scene oscillator --h 0.065`
+and compare the maximum position errors.
 
-scene "oscillator"  (default ground-truth = analytic cos t)
-    The undamped harmonic oscillator  q'' = -q  (q(0)=1, p(0)=0, exact q=cos t).
-    Forward Euler (1st), Heun (2nd) and RK4 (4th) are driven step-by-step; Euler
-    does not conserve energy and visibly drifts while the higher-order methods
-    stay on the exact curve, the classic order-of-accuracy picture.
+In the Riemannian HMC example (Girolami and Calderhead, 2011), the
+mass depends on position. Use `--scene riemannian` to see why reducing
+the step size cannot fix the error from assuming constant mass.
 
-scene "riemannian"  (ground-truth = an independent fine-step RK4 reference)
-    A *non-separable* Hamiltonian with a position-dependent metric M(x)=1+x^2
-    (the Riemann-manifold-HMC setting, Girolami & Calderhead 2011). The standard
-    LeapfrogIntegrator assumes a separable Hamiltonian, so it ignores the metric
-    and integrates the wrong dynamics; the new GeneralisedLeapfrogIntegrator
-    solves the implicit, geometry-aware updates and tracks the reference. This is
-    why TorchEBM 0.6.0 adds the generalised integrator.
-
-Every plotted curve is the per-step output of the integrator (the
-``integrate`` methods return only the final state, so we drive ``step`` directly).
-
-Run both scenes (MP4 and GIF), one scene with a still frame, or one scene
-without the GIF:
-    python examples/90-showcase/02-integrator-ode/main.py
-    python examples/90-showcase/02-integrator-ode/main.py --scene riemannian --still
-    python examples/90-showcase/02-integrator-ode/main.py --scene oscillator --no-gif
+Install `numpy` and `matplotlib` for GIFs and `imageio-ffmpeg` for MP4.
+Animations go to `assets/`. Use `--no-mp4` for GIFs only or `--still`
+to save the final frames.
 """
 
 from __future__ import annotations
@@ -42,6 +28,7 @@ import matplotlib.pyplot as plt
 import matplotlib.patheffects as pe
 from matplotlib.animation import FuncAnimation, PillowWriter
 
+from torchebm.core import HarmonicModel
 from torchebm.integrators import (
     EulerMaruyamaIntegrator,
     HeunIntegrator,
@@ -49,6 +36,7 @@ from torchebm.integrators import (
     LeapfrogIntegrator,
     GeneralisedLeapfrogIntegrator,
 )
+from torchebm.samplers import ODESampler
 
 ROOT = Path(__file__).resolve().parents[3]
 OUT = Path(__file__).resolve().parent / "assets"
@@ -67,20 +55,18 @@ BLUE = "#56B4E9"
 GREEN = "#00D49A"
 
 
+spring_force = HarmonicModel(prediction_type="score")
+
+
 def osc_drift(x: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
-    """Autonomous drift f(z) = (p, -q) for the unit harmonic oscillator."""
-    q, p = x[..., 0], x[..., 1]
-    return torch.stack([p, -q], dim=-1)
+    q, p = x.split(1, dim=-1)
+    return torch.cat([p, spring_force(q)], dim=-1)
 
 
-def osc_run(integrator, x0: torch.Tensor, h: float, n_steps: int) -> np.ndarray:
-    """Advance one RK integrator step-by-step; return the q-trajectory."""
-    state = {"x": x0.clone()}
-    qs = [float(x0[..., 0].item())]
-    for i in range(n_steps):
-        state = integrator.step(state, h, drift=osc_drift, t=torch.full((1,), i * h))
-        qs.append(float(state["x"][..., 0].item()))
-    return np.asarray(qs, dtype=np.float64)
+def ode_positions(integrator, drift, x0, h, n_steps):
+    times = torch.arange(n_steps + 1) * h
+    path = ODESampler(integrator=integrator)(drift, x0, t=times, return_trajectory=True)
+    return torch.cat([x0[0, :1], path[0, :, 0]]).double().numpy()
 
 
 def build_oscillator(h: float, periods: float) -> dict:
@@ -98,7 +84,7 @@ def build_oscillator(h: float, periods: float) -> dict:
     series = []
     rows = []
     for label, color, builder, lw, z, glow in methods:
-        q = osc_run(builder(), x0, h, n)
+        q = ode_positions(builder(), osc_drift, x0, h, n)
         series.append({"label": label, "color": color, "traj": q,
                        "lw": lw, "z": z, "glow": glow})
         rows.append((label, abs(q[-1]), float(np.max(np.abs(q - exact)))))
@@ -107,7 +93,7 @@ def build_oscillator(h: float, periods: float) -> dict:
     return {
         "t": t, "ref": exact, "ref_label": "exact  cos(t)", "series": series,
         "ylim": 2.9, "ylabel": "position  q(t)",
-        "subtitle": r"Numerical integrators vs. the exact solution  ·  $\ddot{q}=-q$",
+        "subtitle": "Watch Euler drift outside the true range of −1 to 1.",
         "out": "integrator_ode",
     }
 
@@ -117,7 +103,7 @@ RM_PERIOD = 8.0
 
 def rm_force(x, p, t):
     invM = 1.0 / (1.0 + x ** 2)
-    return -(x + 0.5 * p ** 2 * (-2.0 * x * invM ** 2) + 0.5 * (2.0 * x * invM))
+    return spring_force(x) + x * invM * (p.square() * invM - 1)
 
 
 def rm_velocity(x, p, t):
@@ -130,75 +116,53 @@ def rm_full_drift(z, t):
     return torch.cat([rm_velocity(x, p, t), rm_force(x, p, t)], dim=-1)
 
 
-def _rm_x0(x0, p0):
-    return torch.tensor([[x0]]), torch.tensor([[p0]])
-
-
-def rm_generalised(x0, p0, h, n) -> np.ndarray:
-    integ = GeneralisedLeapfrogIntegrator()
-    x, p = _rm_x0(x0, p0)
+def leapfrog_positions(integrator, x0, h, n_steps, **dynamics):
+    x, p = x0.split(1, dim=-1)
     state = {"x": x, "p": p}
-    xs = [float(x0)]
-    for _ in range(n):
-        state = integ.step(state, h, force=rm_force, velocity=rm_velocity)
-        xs.append(float(state["x"].item()))
-    return np.asarray(xs, dtype=np.float64)
-
-
-def rm_leapfrog(x0, p0, h, n) -> np.ndarray:
-    integ = LeapfrogIntegrator()
-    x, p = _rm_x0(x0, p0)
-    state = {"x": x, "p": p}
-    xs = [float(x0)]
-    for _ in range(n):
-        state = integ.step(state, h, drift=lambda x, t: -x)
-        xs.append(float(state["x"].item()))
-    return np.asarray(xs, dtype=np.float64)
-
-
-def rm_reference(x0, p0, h, n) -> np.ndarray:
-    integ = RK4Integrator()
-    state = {"x": torch.tensor([[x0, p0]])}
-    xs = [float(x0)]
-    for _ in range(n):
-        state = integ.step(state, h, drift=rm_full_drift)
-        xs.append(float(state["x"][..., 0].item()))
-    return np.asarray(xs, dtype=np.float64)
+    positions = [x]
+    for _ in range(n_steps):
+        state = integrator.step(state, h, **dynamics)
+        positions.append(state["x"])
+    return torch.cat(positions).flatten().double().numpy()
 
 
 def build_riemannian(h: float, periods: float) -> dict:
     """Non-separable Hamiltonian with metric M(x) = 1 + x^2 and U(x) = x^2 / 2.
 
-    Standard Leapfrog sees only drift = -dU/dx and unit mass, so it integrates
-    the wrong dynamics; GeneralisedLeapfrog takes (force, velocity) and is
-    exact for the metric. RM_PERIOD is the measured period of the reference
+    Leapfrog takes only drift = -dU/dx with unit mass, so it integrates
+    x^2 / 2 + p^2 / 2; GeneralisedLeapfrog takes the force and the velocity of
+    H. RM_PERIOD is the measured period of the reference
     orbit from (x0, p0) = (1.6, 0); the reference is an independent fine-step
     RK4 run.
     """
-    x0, p0 = 1.6, 0.0
+    x0 = torch.tensor([[1.6, 0.0]])
     n = int(round(periods * RM_PERIOD / h))
     t = np.arange(n + 1, dtype=np.float64) * h
 
     sub = 20
-    ref = rm_reference(x0, p0, h / sub, n * sub)[::sub]
-    glf = rm_generalised(x0, p0, h, n)
-    lf = rm_leapfrog(x0, p0, h, n)
+    ref = ode_positions(RK4Integrator(), rm_full_drift, x0, h / sub, n * sub)[::sub]
+    glf = leapfrog_positions(
+        GeneralisedLeapfrogIntegrator(), x0, h, n, force=rm_force, velocity=rm_velocity
+    )
+    lf = leapfrog_positions(
+        LeapfrogIntegrator(), x0, h, n, drift=lambda x, t: spring_force(x)
+    )
 
     rows = [("GeneralisedLeapfrog", abs(glf[-1]), float(np.max(np.abs(glf - ref)))),
             ("Leapfrog", abs(lf[-1]), float(np.max(np.abs(lf - ref))))]
     _print_table("non-separable H  ·  M(x)=1+x^2", h, n, t[-1], t[-1] / RM_PERIOD, rows,
-                 errlabel="max err vs ref")
+                 errlabel="max gap vs ref")
 
     series = [
-        {"label": "GeneralisedLeapfrog · respects M(x)", "color": GREEN, "traj": glf,
+        {"label": "Generalised leapfrog · variable mass", "color": GREEN, "traj": glf,
          "lw": 2.6, "z": 7, "glow": True},
-        {"label": "Leapfrog · ignores the metric", "color": ORANGE, "traj": lf,
+        {"label": "Leapfrog · constant mass", "color": ORANGE, "traj": lf,
          "lw": 2.8, "z": 5, "glow": True},
     ]
     return {
         "t": t, "ref": ref, "ref_label": "reference  ·  fine RK4", "series": series,
         "ylim": 1.95, "ylabel": "position  x(t)",
-        "subtitle": r"Geometry-aware integration  ·  non-separable $H$,  $M(x)=1+x^2$",
+        "subtitle": "Riemannian HMC  ·  Why variable mass changes the path",
         "out": "integrator_rmhmc",
     }
 
@@ -213,16 +177,15 @@ def _print_table(title, h, n, T, periods, rows, errlabel="max abs err"):
 
 
 def _glow(lw: float, color: str, alpha: float = 0.35):
-    """Soft outer glow so semi-thick lines pop on the dark background."""
+    """A wider, transparent stroke under the line."""
     return [pe.Stroke(linewidth=lw + 3.5, foreground=color, alpha=alpha), pe.Normal()]
 
 
 def load_logo(width_px: int = 1400):
-    """Return the brand wordmark as a trimmed RGBA array (or None).
+    """Return the logo as a trimmed RGBA array, or None.
 
-    Rasterizes the canonical ``logo_with_text.svg`` with cairosvg (cached under
-    ``_targets/``) so the logo is always the real one. Falls back to the cached
-    PNG, then to ``None`` (caller draws a text title instead).
+    Rasterizes ``logo_with_text.svg`` with cairosvg into ``_targets/``; without
+    cairosvg it uses a PNG cached there by an earlier run, if any.
     """
     try:
         import cairosvg
@@ -239,7 +202,7 @@ def load_logo(width_px: int = 1400):
 
 
 def _draw_header(fig, subtitle: str):
-    """The SVG wordmark with the version snug to its right, plus a subtitle."""
+    """The logo, or a text title without it, above the subtitle."""
     lx, lcy, logo_h = 0.088, 0.945, 0.056
     logo = load_logo()
     if logo is not None:
@@ -249,13 +212,9 @@ def _draw_header(fig, subtitle: str):
         logo_ax.imshow(logo, aspect="auto", interpolation="antialiased")
         logo_ax.axis("off")
         logo_ax.patch.set_visible(False)
-        ver_x = lx + logo_w + 0.018
     else:
         fig.text(lx, lcy, "∇ TorchEBM", color=LIME, fontsize=23,
                  fontweight="bold", ha="left", va="center")
-        ver_x = 0.50
-    fig.text(ver_x, lcy, "0.6.0", color=FG, fontsize=22, fontweight="bold",
-             ha="left", va="center", alpha=0.9)
     fig.text(lx, lcy - 0.052, subtitle, color=MUTED, fontsize=12.5,
              ha="left", va="center")
 

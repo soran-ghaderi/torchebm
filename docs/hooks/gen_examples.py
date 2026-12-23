@@ -1,30 +1,14 @@
-r"""MkDocs hook that auto-generates example pages from ``examples/`` in memory.
+r"""Generate the example pages and navigation for Zensical.
 
-The examples tree is a uniform **folder-per-example gallery**: every example is a
-self-contained directory that carries a ``meta.yaml`` (the discovery signal and the
-single source of metadata). A directory with ``meta.yaml`` is one example; the hook
-never recurses into it. Anything without ``meta.yaml`` (helpers, the old loose
-examples, ``_shared``/``vendor``/``__pycache__``) is ignored, so the legacy files can
-stay on disk untouched while only the new tree renders.
+Each meta.yaml identifies an example and supplies navigation and test
+metadata. The entrypoint's module docstring supplies the table summary
+(first line) and page introduction (remaining paragraphs). Parsing the
+source keeps examples out of the build process.
 
-Each example renders to one in-memory docs page (``File.generated`` - nothing is
-written to disk):
-
-    front-matter tags -> # title -> summary + level line
-    -> run command (from meta.entrypoint)
-    -> folder prose from index.md (optional, links rewritten to GitHub)
-    -> code, one section per file (entrypoint first, plot.py excluded)
-
-Pages are text-only by design: no thumbnails, no embedded images, no committed
-figure assets. The learning narrative is driven by a global ``order`` integer in
-each ``meta.yaml`` (numeric folder prefixes like ``00-`` are readability hints
-only). The nav and the per-tier index tables are sorted by ``order``
-(filename-sort fallback).
-
-Registered in ``mkdocs.yml`` under ``hooks:``. Uses ``on_config`` (discover, render,
-rebuild nav) and ``on_files`` (inject the pages).
+Group pages combine their optional index.md with a table of examples.
 """
 
+import ast
 import logging
 import re
 from dataclasses import dataclass
@@ -34,10 +18,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from mkdocs.plugins import event_priority
-from mkdocs.structure.files import File
 
-logger = logging.getLogger("mkdocs")
+logger = logging.getLogger(__name__)
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 EXAMPLES_DIR = ROOT_DIR / "examples"
@@ -47,12 +29,16 @@ DEFAULT_BRANCH = "master"
 META_FILE = "meta.yaml"
 INDEX_FILE = "index.md"  # a folder's prose, mirroring the docs/ convention
 EXCLUDE_DIRS = {"__pycache__", "vendor", "assets", "configs"}
-EXCLUDE_CODE = {"plot.py"}  # viz companions: kept in repo, not shown in the lesson page
+EXCLUDE_CODE = {"plot.py"}  # plotting scripts: kept in the repository, not shown on the example page
 CODE_SUFFIXES = (".py", ".sh")
 LANGUAGE_ALIASES = {"yml": "yaml", "md": "markdown", "py": "python", "sh": "bash"}
-
-# Populated in on_config, consumed in on_files. src_uri -> markdown content.
-_generated: dict[str, str] = {}
+LEVELS = ("intro", "intermediate", "advanced")
+TIER_ICONS = {
+    "00-foundations": "material/layers-outline",
+    "10-sampling": "material/chart-scatter-plot",
+    "20-training": "material/tune",
+    "90-showcase": "material/play-box-outline",
+}
 
 
 def _title(text: str) -> str:
@@ -68,6 +54,13 @@ def _title(text: str) -> str:
     for pattern, repl in subs.items():
         text = re.sub(rf"\b{pattern}\b", repl, text, flags=re.IGNORECASE)
     return text
+
+
+def _level_symbol(level: str) -> str:
+    r"""Level badge in the style of the mkdocstrings symbol badges; labels and colors live in ``extra.css``."""
+    if level not in LEVELS:
+        return ""
+    return f'<code class="doc-symbol doc-symbol-nav doc-symbol-{level}" title="{level}"></code>'
 
 
 def _nav_label(segment: str) -> str:
@@ -87,7 +80,7 @@ def _github_url(base: str, path: Path) -> str:
 
 
 def _fix_relative_links(content: str, src_file: Path, base: str) -> str:
-    r"""Rewrite relative links that resolve outside ``docs/`` to GitHub URLs."""
+    r"""Keep generated example links on the site and link other repository files to GitHub."""
     link_pattern = r"\[([^\]]*)\]\((?!(?:https?|ftp)://|#)([^)]+)\)"
 
     def replace_link(match: re.Match) -> str:
@@ -95,6 +88,11 @@ def _fix_relative_links(content: str, src_file: Path, base: str) -> str:
         resolved = (src_file.parent / match.group(2)).resolve()
         if not resolved.exists():
             return match.group(0)
+        if resolved.is_relative_to(EXAMPLES_DIR):
+            if resolved.name == INDEX_FILE:
+                return match.group(0)
+            if (resolved / META_FILE).is_file():
+                return f"[{text}]({match.group(2).rstrip('/')}.md)"
         try:
             resolved.relative_to(ROOT_DIR)
         except ValueError:
@@ -104,15 +102,11 @@ def _fix_relative_links(content: str, src_file: Path, base: str) -> str:
     return re.sub(link_pattern, replace_link, content)
 
 
-def _render_code_block(file: Path, indent: str = "") -> str:
+def _render_code_block(file: Path, text: str) -> str:
     ext = file.suffix[1:].lower()
     lang = LANGUAGE_ALIASES.get(ext, ext)
-    text = file.read_text(encoding="utf-8").rstrip()
     fence = _fence_for(text)
-    block = f"{fence}{lang}\n{text}\n{fence}"
-    if indent:
-        block = "\n".join(indent + line if line else line for line in block.splitlines())
-    return block + "\n"
+    return f'{fence}{lang} title="{file.name}"\n{text.rstrip()}\n{fence}'
 
 
 @dataclass
@@ -134,8 +128,24 @@ class Example:
         return float(value) if isinstance(value, (int, float)) else inf
 
     @cached_property
+    def source(self) -> tuple[str, str]:
+        r"""Read the entrypoint once and separate its module docstring from the code."""
+        path = self.path / self.entrypoint
+        text = path.read_text(encoding="utf-8")
+        if path.suffix != ".py":
+            return "", text
+        module = ast.parse(text, filename=str(path))
+        docstring = ast.get_docstring(module)
+        if docstring is None:
+            return "", text
+        node = module.body[0]
+        lines = text.splitlines(keepends=True)
+        del lines[node.lineno - 1:node.end_lineno]
+        return docstring, "".join(lines).lstrip("\n")
+
+    @cached_property
     def summary(self) -> str:
-        return str(self.meta.get("summary", "")).strip()
+        return self.source[0].partition("\n")[0]
 
     @cached_property
     def difficulty(self) -> str:
@@ -155,22 +165,8 @@ class Example:
         return str(self.meta.get("entrypoint", "main.py"))
 
     @cached_property
-    def readme(self) -> Path | None:
-        for name in (INDEX_FILE,):
-            if (self.path / name).exists():
-                return self.path / name
-        return None
-
-    @cached_property
     def title(self) -> str:
-        if self.meta.get("title"):
-            return str(self.meta["title"])
-        if self.readme is not None:
-            first = self.readme.read_text(encoding="utf-8").splitlines()[:1]
-            match = re.match(r"^#\s+(?P<t>.+)$", first[0].strip()) if first else None
-            if match:
-                return match.group("t")
-        return _nav_label(self.path.name)
+        return self.meta.get("title") or _nav_label(self.path.name)
 
     @cached_property
     def code_files(self) -> list[Path]:
@@ -184,19 +180,18 @@ class Example:
         ep = self.entrypoint
         return sorted(files, key=lambda f: (f.name != ep, f.name != "main.py", f.name))
 
-    def _badge_line(self) -> str:
+    def _badge_line(self, base: str) -> str:
         bits: list[str] = []
         if self.difficulty:
-            bits.append(self.difficulty)
+            bits.append(_level_symbol(self.difficulty) or self.difficulty)
         if self.status and self.status != "stable":
             bits.append(self.status)
-        if self.summary:
-            bits.append(self.summary)
+        bits.append(f"[Source]({_github_url(base, self.path / self.entrypoint)})")
         return " · ".join(bits)
 
     def _run_block(self) -> str:
         rel = self.path.relative_to(ROOT_DIR).as_posix()
-        return f"Run it:\n\n```bash\npython {rel}/{self.entrypoint}\n```\n"
+        return f"```bash\npython {rel}/{self.entrypoint}\n```"
 
     def _render_code_sections(self) -> str:
         parts: list[str] = []
@@ -205,26 +200,25 @@ class Example:
             if heading:
                 parts.append(f"## {file.name}")
                 parts.append("")
-            parts.append(_render_code_block(file).rstrip())
+            text = self.source[1] if file.name == self.entrypoint else file.read_text(encoding="utf-8")
+            parts.append(_render_code_block(file, text))
             parts.append("")
         return "\n".join(parts)
 
     def generate(self, base: str) -> str:
-        parts: list[str] = []
+        front: dict[str, Any] = {"title": self.title}
+        if self.summary:
+            front["description"] = self.summary
         if self.tags:
-            parts += ["---", yaml.safe_dump({"tags": self.tags}).strip(), "---", ""]
+            front["tags"] = self.tags
+        parts = ["---", yaml.safe_dump(front, sort_keys=False).strip(), "---", ""]
         parts += [f"# {self.title}", ""]
-        badge = self._badge_line()
-        if badge:
-            parts += [badge, ""]
+        parts += [self._badge_line(base), ""]
+        docstring, _ = self.source
+        intro = docstring.partition("\n")[2].strip() or self.summary
+        if intro:
+            parts += [_fix_relative_links(intro, self.path / self.entrypoint, base), ""]
         parts += [self._run_block(), ""]
-        if self.readme is not None:
-            lines = self.readme.read_text(encoding="utf-8").splitlines(keepends=True)
-            if lines and lines[0].lstrip().startswith("#"):
-                lines = lines[1:]
-            body = _fix_relative_links("".join(lines).strip(), self.readme, base)
-            if body:
-                parts += [body, ""]
         code = self._render_code_sections()
         if code:
             parts += [code]
@@ -254,41 +248,40 @@ def _doc_src_path(example: Example) -> str:
     return f"examples/{rel.as_posix()}.md"
 
 
-def _render_table(items: list[tuple[str, Example]], category: str) -> str:
+def _render_table(items: list[tuple[str, Example]], directory: str) -> str:
     if not items:
         return ""
-    prefix = f"examples/{category}/"
+    prefix = f"examples/{directory}/"
     lines = ["| Example | Summary | Level |", "| --- | --- | --- |"]
     for src, ex in sorted(items, key=lambda it: (it[1].order, it[0])):
         rel = src[len(prefix):] if src.startswith(prefix) else Path(src).name
-        level = ex.difficulty
+        level = _level_symbol(ex.difficulty) or ex.difficulty
         if ex.status and ex.status != "stable":
             level = f"{level} ({ex.status})" if level else ex.status
         lines.append(f"| [{ex.title}]({rel}) | {ex.summary} | {level} |")
     return "\n".join(lines)
 
 
-def _render_tier_index(category: str, items: list[tuple[str, Example]], base: str) -> str:
-    readme = EXAMPLES_DIR / category / INDEX_FILE
+def _render_index(directory: str, items: list[tuple[str, Example]], base: str) -> str:
+    r"""Index page of a tier or section folder: its ``index.md`` prose, then a table of its examples."""
+    readme = EXAMPLES_DIR / directory / INDEX_FILE
     if readme.exists():
         head = _fix_relative_links(readme.read_text(encoding="utf-8").rstrip(), readme, base)
     else:
-        head = f"# {_nav_label(category)}"
-    table = _render_table(items, category)
+        head = f"# {_nav_label(Path(directory).name)}"
+    if icon := TIER_ICONS.get(directory):
+        head = f"---\nicon: {icon}\n---\n\n{head}"
+    table = _render_table(items, directory)
     return head + ("\n\n" + table if table else "") + "\n"
 
 
 def _render_overview(base: str) -> str:
-    r"""The Examples section landing page, rendered from ``examples/index.md``.
-
-    The curriculum spec in the repository is the single source: it is what a
-    contributor reads on GitHub and what a user reads on the site.
-    """
+    r"""Render the Examples landing page from examples/index.md."""
     readme = EXAMPLES_DIR / INDEX_FILE
     if not readme.exists():
         return "# Examples\n"
     body = _fix_relative_links(readme.read_text(encoding="utf-8").rstrip(), readme, base)
-    front = "---\ntitle: Examples\nicon: fontawesome/regular/image\n---\n\n"
+    front = "---\ntitle: Examples\nicon: material/code-tags\n---\n\n"
     return front + body + "\n"
 
 
@@ -299,14 +292,17 @@ def _eff_order(value: Any, order_map: dict[str, float]) -> float:
 
 
 def _tree_to_nav(
-    tree: dict[str, Any], order_map: dict[str, float], title_map: dict[str, str]
+    tree: dict[str, Any], prefix: str, order_map: dict[str, float], title_map: dict[str, str]
 ) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     for name, value in sorted(tree.items(), key=lambda kv: (_eff_order(kv[1], order_map), kv[0])):
         if isinstance(value, str):
             items.append({title_map.get(value) or _nav_label(Path(name).stem): value})
         else:
-            items.append({_nav_label(name): _tree_to_nav(value, order_map, title_map)})
+            section = f"{prefix}{name}/"
+            children = _tree_to_nav(value, section, order_map, title_map)
+            label = _nav_label(name)
+            items.append({label: [f"{section}{INDEX_FILE}", *children]})
     return items
 
 
@@ -322,7 +318,7 @@ def _build_entries(
         for part in parts[:-1]:
             node = node.setdefault(part, {})
         node[parts[-1]] = src
-    return _tree_to_nav(tree, order_map, title_map)
+    return _tree_to_nav(tree, prefix, order_map, title_map)
 
 
 def _build_examples_section(
@@ -341,13 +337,15 @@ def _build_examples_section(
             if len(parts) == 3 and parts[0] == "examples" and parts[2] == "index.md":
                 category = parts[1]
                 used.add(category)
-                entries = _build_entries(category, by_category.get(category, []), order_map, title_map)
-                result.append({label: [{"Overview": target}, *entries]})
+                srcs = by_category.get(category, [])
+                entries = _build_entries(category, srcs, order_map, title_map)
+                result.append({label: [target, *entries]})
                 continue
         result.append(child)
 
     for category in sorted(c for c in by_category if c not in used):
-        result.append({_nav_label(category): _build_entries(category, by_category[category], order_map, title_map)})
+        label = _nav_label(category)
+        result.append({label: _build_entries(category, by_category[category], order_map, title_map)})
 
     return result
 
@@ -380,37 +378,39 @@ def _inject_nav(
     config["nav"] = new_nav
 
 
-def on_config(config: Any) -> Any:
-    r"""Discover examples, render virtual pages + tier galleries, rebuild the nav."""
+def generate_pages(config: Any) -> dict[str, str]:
+    r"""Build the examples navigation and return Markdown keyed by source URI."""
     base = str(config.get("repo_url") or "").rstrip("/")
-    _generated.clear()
+    pages = {}
 
     order_map: dict[str, float] = {}
     title_map: dict[str, str] = {}
-    by_cat: dict[str, list[tuple[str, Example]]] = {}
+    by_dir: dict[str, list[tuple[str, Example]]] = {}
 
     for example in _discover_examples():
         src = _doc_src_path(example)
         if (DOCS_DIR / src).exists():
             continue  # curated on-disk page wins
-        _generated[src] = example.generate(base)
+        pages[src] = example.generate(base)
         order_map[src] = example.order
         title_map[src] = example.title
-        category = src.split("/")[1]
-        by_cat.setdefault(category, []).append((src, example))
+        folders = src.split("/")[1:-1]
+        for depth in range(1, len(folders) + 1):
+            by_dir.setdefault("/".join(folders[:depth]), []).append((src, example))
+    by_cat = {directory: items for directory, items in by_dir.items() if "/" not in directory}
 
-    # Section overview (from examples/index.md) and tier index pages (from
-    # examples/<tier>/index.md + the example table). A curated on-disk page,
-    # should one ever be added, still wins.
+    # Section overview (from examples/index.md) and one index page per tier and
+    # section folder (its index.md + the example table). A curated on-disk
+    # page, should one ever be added, still wins.
     if not (DOCS_DIR / "examples/index.md").exists():
-        _generated["examples/index.md"] = _render_overview(base)
+        pages["examples/index.md"] = _render_overview(base)
 
     nav = config.get("nav") or []
-    for category in dict.fromkeys(_examples_nav_tiers(nav) + list(by_cat)):
-        idx = f"examples/{category}/index.md"
-        if idx in _generated or (DOCS_DIR / idx).exists():
+    for directory in dict.fromkeys(_examples_nav_tiers(nav) + list(by_dir)):
+        idx = f"examples/{directory}/index.md"
+        if idx in pages or (DOCS_DIR / idx).exists():
             continue
-        _generated[idx] = _render_tier_index(category, by_cat.get(category, []), base)
+        pages[idx] = _render_index(directory, by_dir.get(directory, []), base)
 
     by_category_uris = {cat: [src for src, _ in items] for cat, items in by_cat.items()}
     _inject_nav(config, by_category_uris, order_map, title_map)
@@ -418,18 +418,4 @@ def on_config(config: Any) -> Any:
         "gen_examples: prepared %d example pages across %d tiers",
         sum(len(v) for v in by_cat.values()), len(by_cat),
     )
-    return config
-
-
-@event_priority(100)  # inject before plugins that validate the file set (redirects)
-def on_files(files: Any, config: Any) -> Any:
-    r"""Inject the stashed pages as in-memory files (never clobber real ones)."""
-    existing = {f.src_uri for f in files}
-    added = 0
-    for src_uri, content in _generated.items():
-        if src_uri not in existing:
-            files.append(File.generated(config, src_uri, content=content))
-            added += 1
-    if added:
-        logger.info("gen_examples: injected %d virtual files", added)
-    return files
+    return pages

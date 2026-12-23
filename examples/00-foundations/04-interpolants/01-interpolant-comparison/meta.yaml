@@ -1,0 +1,5 @@
+title: "Linear, Cosine and VP Interpolants"
+order: 300
+difficulty: intro
+tags: [interpolant, flow]
+entrypoint: main.py

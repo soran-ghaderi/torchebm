@@ -1,0 +1,5 @@
+title: "Mixed-Field Matching in 2D"
+order: 1010
+difficulty: intermediate
+tags: [mfm, eqm, training, sampling]
+entrypoint: main.py

@@ -1,6 +1,4 @@
-"""
-Core functionality for energy-based models, including energy functions, base sampler class, and training utilities.
-"""
+"""Base classes, analytic energies, schedulers and training utilities."""
 
 from .base_module import TorchEBMModule, warn_once
 

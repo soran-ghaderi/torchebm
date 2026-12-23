@@ -5,23 +5,44 @@ from typing import Callable, Optional
 import torch
 import torch.nn as nn
 
+from torchebm._deprecation import declare_deprecation
 from torchebm.models.backbone import _ConditionalBackbone, _xavier_linear_init
 from torchebm.models.components import AdaLNZeroLinearHead, AdaLNZeroMLPBlock
 
-_CONDITIONING_KINDS = ("adaln_zero", "concat")
+_CONDITIONING_KINDS = ("adaln_zero", "concat", None)
+
+_TIME_CONDITIONED_MLP = declare_deprecation(
+    name="TimeConditionedMLP",
+    since="0.9.6",
+    deprecated_on="2026-12-21",
+    replacement="torchebm.models.MLP",
+    removal="TimeConditionedMLP alias in torchebm.models and torchebm.models.mlp",
+)
 
 
-class TimeConditionedMLP(_ConditionalBackbone):
-    r"""Conditioned MLP backbone for low-dimensional data.
+def __getattr__(name: str) -> type[MLP]:
+    if name == "TimeConditionedMLP":
+        _TIME_CONDITIONED_MLP.warn()
+        return MLP
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
-    Maps ``(B, in_dim)`` to ``(B, out_dim)`` under the library's
+
+class MLP(_ConditionalBackbone):
+    r"""Multilayer perceptron for low-dimensional data with optional conditioning.
+
+    Use ``prediction_type="energy"`` for one scalar per sample, shape ``(B,)``.
+    The energy projection omits the additive bias, which has zero input gradient.
+    Samplers that need a score differentiate the energy with respect to the input.
+    A vector prediction with ``out_dim=1`` keeps its feature axis, shape ``(B, 1)``.
+
+    Maps ``(B, in_dim)`` to ``(B, out_dim)`` for vector predictions under the
     ``model(x, t, y=)`` convention, sharing `DiT`'s conditioning semantics:
     the vector \(c\) is the sum of the embeddings of whichever of ``t``,
     ``y``, and ``cond`` are given, both embedders are pluggable, and
     ``num_classes`` always allocates the null label row (id ``num_classes``)
     for classifier-free guidance.
 
-    Two conditioning mechanisms:
+    Conditioning options:
 
     - ``"adaln_zero"`` (default): a stem Linear into ``hidden_dim``,
       ``depth`` residual blocks
@@ -35,27 +56,26 @@ class TimeConditionedMLP(_ConditionalBackbone):
       hand-rolled tutorial baseline. Weights keep PyTorch's default
       initialization (only the default embedders get the std-0.02 scheme).
 
-    ``cond_dim=0`` (concat only) builds an unconditional, time-invariant
-    field: ``t`` is accepted and ignored, which is the Equilibrium Matching
-    model convention, while explicit ``y``/``cond`` raise.
+    - ``None``: a plain MLP called as ``model(x)``. It ignores an optional
+      timestep for compatibility with samplers. This is equivalent to
+      ``conditioning="concat", cond_dim=0``.
 
     Args:
         in_dim: Input feature width.
-        out_dim: Output width. ``None`` (default) matches ``in_dim`` (the
-            vector-field convention).
+        out_dim: Output width. Defaults to ``in_dim`` for vector predictions.
+            Scalar energies require an output width of one, inferred by default.
         hidden_dim: Width of the hidden stream.
         depth: Number of residual blocks (``"adaln_zero"``) or hidden layers
-            (``"concat"``).
-        conditioning: ``"adaln_zero"`` or ``"concat"``.
+            (``"concat"`` or ``None``).
+        conditioning: ``"adaln_zero"`` (default), ``"concat"`` or ``None``.
         mlp_ratio: Expansion ratio inside each residual block. ``None``
-            (default) means 4.0; setting it with ``"concat"`` raises, the
-            knob does not apply there.
+            (default) means 4.0. Only applies to ``"adaln_zero"``.
         activation: Callable producing an activation module (e.g.
             ``nn.SiLU``). ``None`` (default) selects the mode default:
             tanh-approximated GELU for ``"adaln_zero"`` (DiT parity), SiLU
-            for ``"concat"``.
-        cond_dim: Width of the conditioning vector. ``None`` (default) uses
-            ``hidden_dim``; 0 disables conditioning (``"concat"`` only).
+            for ``"concat"`` or ``None``.
+        cond_dim: Width of the conditioning vector. Defaults to ``hidden_dim``
+            for conditioned networks and zero for a plain MLP.
         num_classes: Enables the built-in label embedder (plus null row).
         class_dropout_prob: Model-side classifier-free label dropout.
             Requires ``num_classes``.
@@ -81,9 +101,8 @@ class TimeConditionedMLP(_ConditionalBackbone):
             mixed-field matching model convention: with ``max_time=a`` the
             time input is \(\min(t, a)\), so the model is time-invariant
             above \(a\). One-time models only.
-        prediction_type: What ``forward`` returns: ``"velocity"`` (default),
-            ``"score"``, or ``"epsilon"``, a declaration for consumers that
-            leaves the computation unchanged; or a two-time output,
+        prediction_type: A scalar ``"energy"``, a vector field (``"velocity"`` (default),
+            ``"score"`` or ``"epsilon"``), or a two-time output,
             ``"average_velocity"`` \(u(x_s, s, t)\) or ``"flow_map"``
             \(F(x_s, s, t) = x_s + (t - s)\, u(x_s, s, t)\), which adds
             ``dt_embedder`` and requires ``s=`` and ``t`` on every call.
@@ -92,13 +111,17 @@ class TimeConditionedMLP(_ConditionalBackbone):
     Example:
         ```python
         from torchebm.losses import FlowMatchingLoss
-        from torchebm.models import TimeConditionedMLP
+        from torchebm.models import MLP
 
-        model = TimeConditionedMLP(in_dim=2)
+        generator = MLP(in_dim=32, out_dim=2, conditioning=None)
+        energy = MLP(in_dim=2, conditioning=None, prediction_type="energy")
+        model = MLP(in_dim=2)
         loss_fn = FlowMatchingLoss()
         loss = loss_fn(model(x_t, t), u_t)
         ```
     """
+
+    _prediction_types = (*_ConditionalBackbone._prediction_types, "energy")
 
     def __init__(
         self,
@@ -107,7 +130,7 @@ class TimeConditionedMLP(_ConditionalBackbone):
         out_dim: Optional[int] = None,
         hidden_dim: int = 256,
         depth: int = 3,
-        conditioning: str = "adaln_zero",
+        conditioning: Optional[str] = "adaln_zero",
         mlp_ratio: Optional[float] = None,
         activation: Optional[Callable[[], nn.Module]] = None,
         cond_dim: Optional[int] = None,
@@ -132,11 +155,19 @@ class TimeConditionedMLP(_ConditionalBackbone):
             raise ValueError(
                 f"conditioning must be one of {_CONDITIONING_KINDS}, got {conditioning!r}"
             )
+        if conditioning is None:
+            if cond_dim not in (None, 0):
+                raise ValueError("conditioning=None requires cond_dim to be None or 0")
+            cond_dim = 0
         resolved_cond = int(cond_dim) if cond_dim is not None else int(hidden_dim)
         if conditioning == "adaln_zero" and resolved_cond == 0:
             raise ValueError("adaln_zero conditioning requires cond_dim > 0")
-        if conditioning == "concat" and mlp_ratio is not None:
+        if conditioning != "adaln_zero" and mlp_ratio is not None:
             raise ValueError("mlp_ratio applies only to adaln_zero conditioning")
+        if prediction_type == "energy":
+            if out_dim not in (None, 1):
+                raise ValueError("prediction_type='energy' requires out_dim=1")
+            out_dim = 1
         if prediction_type == "flow_map" and out_dim is not None and out_dim != in_dim:
             raise ValueError(
                 "prediction_type='flow_map' requires out_dim == in_dim, "
@@ -180,6 +211,8 @@ class TimeConditionedMLP(_ConditionalBackbone):
                 out_dim=self.out_dim,
             )
             self._initialize_weights()
+            if prediction_type == "energy":
+                self.head.proj.bias = None
         else:
             act = activation if activation is not None else nn.SiLU
             width_in = self.in_dim + self.cond_dim
@@ -188,7 +221,9 @@ class TimeConditionedMLP(_ConditionalBackbone):
                 layers.append(nn.Linear(width_in, self.hidden_dim))
                 layers.append(act())
                 width_in = self.hidden_dim
-            layers.append(nn.Linear(self.hidden_dim, self.out_dim))
+            layers.append(
+                nn.Linear(self.hidden_dim, self.out_dim, bias=prediction_type != "energy")
+            )
             self.net = nn.Sequential(*layers)
             self._init_default_embedder_weights()
 
@@ -217,7 +252,7 @@ class TimeConditionedMLP(_ConditionalBackbone):
         guidance_scale: Optional[torch.Tensor] = None,
         guidance_interval: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
-        r"""Map ``(B, in_dim)`` to ``(B, out_dim)``.
+        r"""Predict a vector or a scalar energy for each input.
 
         Two-time models are called as ``model(x_s, t, s=s)`` and embed
         \(s\) and \(t - s\) in place of \(t\).
@@ -242,7 +277,7 @@ class TimeConditionedMLP(_ConditionalBackbone):
                 ``guidance_conditioning="scale_and_interval"``.
 
         Returns:
-            torch.Tensor: Output of shape ``(B, out_dim)``.
+            torch.Tensor: Energies of shape ``(B,)`` or vectors of shape ``(B, out_dim)``.
         """
         if self.cond_dim == 0:
             if y is not None or cond is not None or s is not None:
@@ -250,14 +285,18 @@ class TimeConditionedMLP(_ConditionalBackbone):
                     f"{type(self).__name__} was built unconditional (cond_dim=0); "
                     "y, s and cond are not accepted"
                 )
-            return self.net(x)
-        c = self._condition(x, t, y, cond, s, guidance_scale, guidance_interval)
-        if self.conditioning == "adaln_zero":
-            h = self.stem(x)
-            for block in self.blocks:
-                h = block(h, c)
-            return self._output(x, self.head(h, c), s, t)
-        return self._output(x, self.net(torch.cat([x, c], dim=-1)), s, t)
+            output = self.net(x)
+        else:
+            c = self._condition(x, t, y, cond, s, guidance_scale, guidance_interval)
+            if self.conditioning == "adaln_zero":
+                h = self.stem(x)
+                for block in self.blocks:
+                    h = block(h, c)
+                output = self.head(h, c)
+            else:
+                output = self.net(torch.cat([x, c], dim=-1))
+            output = self._output(x, output, s, t)
+        return output.squeeze(-1) if self.prediction_type == "energy" else output
 
 
 def _tanh_gelu() -> nn.Module:

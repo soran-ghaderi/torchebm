@@ -106,7 +106,7 @@ class EMA(nn.Module):
             validated into [0, 1]).
 
     Example:
-        The DiT recipe (Peebles and Xie, 2023) with the replacement: AdamW at
+        The DiT training setup (Peebles and Xie, 2023) with the replacement: AdamW at
         1e-4 without weight decay, EMA 0.9999 updated after every step,
         samples from the average:
 

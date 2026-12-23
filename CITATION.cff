@@ -5,7 +5,7 @@ title: "TorchEBM: A Composable PyTorch Library for Energy-Based and Transport-Ba
 abstract: >-
   TorchEBM is a PyTorch library for generative models defined either by a scalar
   potential or by a transport between densities. Energy-based models, diffusion,
-  flow matching, and Schrödinger bridges are factored into one set of composable
+  and flow matching are factored into one set of composable
   primitives: energies and fields, interpolants, couplings, training objectives,
   samplers, and numerical integrators. Simulation-free objectives such as flow 
   matching, equilibrium matching, and denoising score matching require no sampling 
@@ -18,6 +18,7 @@ authors:
     orcid: "https://orcid.org/0009-0004-6564-4517"
 repository-code: "https://github.com/soran-ghaderi/torchebm"
 url: "https://soran-ghaderi.github.io/torchebm/"
+doi: 10.5281/zenodo.22146744
 license: MIT
 preferred-citation:
   type: software
@@ -28,6 +29,7 @@ preferred-citation:
       orcid: "https://orcid.org/0009-0004-6564-4517"
   year: 2024
   url: "https://github.com/soran-ghaderi/torchebm"
+  doi: 10.5281/zenodo.22146744
 keywords:
   - simulation-free
   - energy-based-models

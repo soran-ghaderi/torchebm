@@ -53,7 +53,7 @@ class ReflowCoupling(BaseModelCoupling):
     the (noise, generated-data) pairs that reflow training regresses on to
     straighten the flow (Rectified Flow, InstaFlow). `flow` is either a
     `FlowSampler` (its ODE `sample` maps source to target) or any callable
-    ``x0 -> x1`` — which also covers closed-form transport maps such as the
+    ``x0 -> x1``, which also covers closed-form transport maps such as the
     Gaussian linear-OT map.
 
     Args:

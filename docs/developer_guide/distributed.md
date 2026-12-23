@@ -1,6 +1,6 @@
 ---
 title: Distributed Training
-description: FSDP2 and DTensor recipes for multi-GPU training with TorchEBM components
+description: Multi-GPU training of TorchEBM components with FSDP2 and DTensor
 icon: material/server-network
 ---
 
@@ -94,9 +94,8 @@ Three library-specific points, everything else is a standard FSDP2 loop:
 
 1. **Pass a per-rank `generator`.** The library holds no hidden RNG state;
    with a shared seed every rank draws identical start points and runs
-   identical chains, and you pay for \(N\) GPUs to get one GPU of sample
-   diversity. Generators are device-bound: create them on the compute
-   device.
+   identical chains, so \(N\) GPUs give the sample diversity of one GPU.
+   Generators are device-bound: create them on the compute device.
 2. **Reduction semantics.** Losses reduce with means over the local batch;
    with gradient averaging this equals the global-batch mean exactly when
    per-rank batch sizes are equal (keep `drop_last=True`).
@@ -135,7 +134,7 @@ loss = loss_fn(model(x + 0.1 * noise), -noise / 0.1)
 ```
 
 The template supplies the module structure for `torch.func.functional_call`
-and its own parameters are never used, so it lives on the meta device. The
+and its own parameters are never used, so it is created on the meta device. The
 sharded DTensor parameters are injected per call and the double backward
 runs through DTensor's differentiable collectives. Gradients match an
 unsharded reference with global-batch-mean semantics and land with the
@@ -145,7 +144,7 @@ template, a score call under grad mode fails fast with an actionable error
 when it sees DTensor parameters. Energy matching and EqM-E train through the
 same call, so they shard the same way.
 
-One dtype caveat: a bf16 `MixedPrecisionPolicy` affects the hook path only.
+A bf16 `MixedPrecisionPolicy` affects the hook path only.
 The functional path reads the fp32 sharded parameters directly, so its
 compute stays fp32 regardless of the policy.
 
@@ -230,7 +229,7 @@ deduplicates non-sharded tensors as replicated and silently keeps rank 0's
 chains. Restore rank-local files with the same world size, or re-initialize
 the buffer from noise (chains re-warm within a few hundred steps).
 
-## Large-scale recipe
+## Large-scale setup
 
 For models too large to materialize on one device, compose the standard
 FSDP2 ingredients; every piece is validated with TorchEBM components:
@@ -264,17 +263,17 @@ The shard-inside pattern is framework-agnostic: anything that wraps an
 - **DDP**: `model.net = DistributedDataParallel(model.net)`. Everything runs,
   including training through the score, through the hooks.
 - **DeepSpeed ZeRO-3 / HF Accelerate / Lightning Fabric**: wrap or `prepare`
-  the inner network, keep the `BaseModel` facade outside. The FSDP2 caveat
-  carries over wherever parameters are partitioned: training through the
-  score needs the functional path, which supports DTensor only, or a
-  replica-style engine (ZeRO-1/2, DDP).
+  the inner network, keep the `BaseModel` facade outside. As under FSDP2,
+  wherever parameters are partitioned, training through the score needs the
+  functional path, which supports DTensor only, or a replica-style engine
+  (ZeRO-1/2, DDP).
 - **Tensor parallel (DTensor)**: the functional score path requires a 1-D
-  device mesh; TP meshes are untested territory.
+  device mesh.
 
 ## Validation status
 
-The distributed test suite (`pytest tests/distributed`) runs 2-process
-gloo/CPU in CI and validates the contract; the same suite runs under NCCL
-with one process per GPU via `TORCHEBM_DIST_DEVICE=cuda`, and
+Run `pytest tests/distributed` with two CPU processes using Gloo.
+Set `TORCHEBM_DIST_DEVICE=cuda` to run the same suite with NCCL and
+one process per GPU.
 `benchmarks/distributed_fsdp2.py` exercises full CD and functional-DSM
 training steps at hundred-million-parameter scale on multi-GPU hardware.

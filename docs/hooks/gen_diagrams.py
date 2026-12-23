@@ -1,46 +1,40 @@
-r"""MkDocs hook that renders live component views from the installed torchebm.
+r"""Render component views from the installed torchebm package.
 
 Markers in any markdown page are replaced at build time:
 
-    <!-- torchebm:diagram components -->    mermaid: the composition map
-    <!-- torchebm:diagram samplers -->      mermaid: class tree of a subpackage
-    <!-- torchebm:diagram energies -->      mermaid: analytic energies in core
-    <!-- torchebm:cards components -->      Material grid cards, one per subpackage
+    <!-- torchebm:diagram components -->    layered subpackage diagram from the imports
+    <!-- torchebm:table losses -->          public classes of a subpackage
+    <!-- torchebm:table base_classes -->    root base classes and their modules
+    <!-- torchebm:table deprecations -->    the deprecation ledger
+    <!-- torchebm:cards components -->      compact links, one per subpackage
     <!-- torchebm:tree packages -->         the package layout tree
-    <!-- torchebm:table contracts -->       root base classes + docstring contracts
 
-Tree keys: ``samplers``, ``losses``, ``integrators``, ``interpolants``,
-``couplings``, ``datasets``, ``energies``. Everything is introspected from the
-package's public exports and class hierarchies, so new components appear in
-the docs automatically; nothing is hardcoded here or in the pages. New
-subpackages get a card automatically (default icon, module docstring as the
-blurb) until they receive an entry in ``CARD_META``.
+Table keys: ``samplers``, ``losses``, ``integrators``, ``interpolants``,
+``couplings``, ``datasets``, ``base_classes``, ``deprecations``.
+The marker ``<!-- torchebm:list components -->`` in the llmstxt plugin's
+``markdown_description`` becomes one line of class names per subpackage.
+Everything is introspected from the package's public exports, docstrings and
+deprecation ledger, so new components appear in the docs automatically and
+deprecated ones disappear. New subpackages get a card automatically (default
+icon, module docstring as the blurb) until they receive an entry in
+``CARD_ICONS``.
 """
 
+import ast
 import enum
 import importlib
 import inspect
-import logging
+import pathlib
 import posixpath
 import re
 
-logger = logging.getLogger("mkdocs")
-
-MARKER = re.compile(r"<!--\s*torchebm:diagram\s+([a-z_]+)\s*-->")
-
-# Pinned mermaid shipped with diagram pages only. Defining ``window.mermaid``
-# before DOMContentLoaded makes the theme skip its hardcoded runtime fetch of
-# unversioned mermaid@11 from unpkg.com.
-MERMAID_JS = (
-    '<script defer '
-    'src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js" '
-    'onload="mermaid.initialize({startOnLoad:false})"></script>'
-)
+MARKER = re.compile(r"<!--\s*torchebm:diagram\s+components\s*-->")
+TABLE_MARKER = re.compile(r"<!--\s*torchebm:table\s+([a-z_]+)\s*-->")
 CARDS_MARKER = re.compile(r"<!--\s*torchebm:cards\s+components\s*-->")
 TREE_MARKER = re.compile(r"<!--\s*torchebm:tree\s+packages\s*-->")
-CONTRACTS_MARKER = re.compile(r"<!--\s*torchebm:table\s+contracts\s*-->")
+LIST_MARKER = re.compile(r"<!--\s*torchebm:list\s+components\s*-->")
 
-TREE_PACKAGES = {
+PACKAGES = {
     "samplers": "torchebm.samplers",
     "losses": "torchebm.losses",
     "integrators": "torchebm.integrators",
@@ -64,33 +58,27 @@ CARD_ICONS = {
 }
 DEFAULT_CARD_ICON = "material/cube-outline"
 
-# One-line comment per subpackage in the generated layout tree; new
-# subpackages fall back to their module docstring's first line.
-PACKAGE_BLURBS = {
-    "core": "Base classes, analytic energies, schedulers, TorchEBMModule",
-    "samplers": "MCMC, optimization, and flow/diffusion samplers",
-    "losses": "Training objectives (CD, score matching, equilibrium/energy matching)",
-    "interpolants": "Noise-to-data probability paths",
-    "couplings": "Pairings between noise and data batches",
-    "integrators": "Numerical integrators for SDE/ODE/Hamiltonian dynamics",
-    "models": "Neural architectures used as energies or fields",
-    "datasets": "Synthetic data generators",
-    "utils": "Shared helpers",
-    "cuda": "Custom CUDA kernels",
-}
+
+def _deprecated(cls: type) -> bool:
+    r"""Whether the class or one of its ancestors is in the deprecation ledger."""
+    from torchebm._deprecation import DEPRECATIONS
+
+    keys = {info.key for info in DEPRECATIONS.values()}
+    return any((c.__module__, c.__name__) in keys for c in cls.__mro__)
 
 
 def _exported_classes(module_name: str) -> list[type]:
+    r"""Public, non-deprecated classes of a module, in ``__all__`` order."""
     mod = importlib.import_module(module_name)
     classes = []
-    for name in sorted(getattr(mod, "__all__", dir(mod))):
+    for name in getattr(mod, "__all__", sorted(dir(mod))):
         try:
             obj = getattr(mod, name)
         except (AttributeError, ImportError):
             continue
-        if inspect.isclass(obj) and not issubclass(obj, enum.Enum):
+        if inspect.isclass(obj) and not issubclass(obj, enum.Enum) and not _deprecated(obj):
             classes.append(obj)
-    return classes
+    return list(dict.fromkeys(classes))
 
 
 def _torchebm_chain(cls: type) -> list[type]:
@@ -113,82 +101,218 @@ def _concrete(classes: list[type]) -> list[type]:
     return [c for c in classes if not c.__name__.startswith("Base")]
 
 
-def _fence(body: str) -> str:
-    return f"```mermaid\n{body}\n```"
+def _family(module_name: str) -> list[type]:
+    r"""Concrete classes of a subpackage that derive from one of its ``Base*`` classes."""
+    return [c for c in _concrete(_exported_classes(module_name)) if len(_torchebm_chain(c)) > 1]
 
 
-def _tree_diagram(module_name: str) -> str:
-    r"""``graph TD`` of Base classes (stadium nodes) to concrete classes."""
-    edges: list[tuple[str, str]] = []
-    bases: set[str] = set()
-    seen: set[tuple[str, str]] = set()
-    for cls in _exported_classes(module_name):
-        chain = _torchebm_chain(cls)
-        if len(chain) < 2:
-            continue  # standalone helper types (e.g. result dataclasses)
-        for child, parent in zip(chain[:-1], chain[1:]):
-            edge = (parent.__name__, child.__name__)
-            if edge in seen:
-                continue
-            seen.add(edge)
-            edges.append(edge)
-            if parent.__name__.startswith("Base"):
-                bases.add(parent.__name__)
-            if child.__name__.startswith("Base"):
-                bases.add(child.__name__)
-    lines = ["graph TD"]
-    for name in sorted(bases):
-        lines.append(f'    {name}(["{name}"])')
-    for parent, child in edges:
-        lines.append(f"    {parent} --> {child}")
-    return _fence("\n".join(lines))
+def _summary(obj: object) -> str:
+    paragraph = (inspect.getdoc(obj) or "").partition("\n\n")[0]
+    return " ".join(paragraph.splitlines()).replace("|", r"\|")
 
 
-def _components_diagram() -> str:
-    r"""``graph LR`` composition map with live per-package export counts."""
-    counts = {
-        key: len(_concrete(_exported_classes(mod))) for key, mod in TREE_PACKAGES.items()
+def _api_link(name: str, page_dir: str) -> str:
+    api_page = f"api/torchebm/{name}/index.md"
+    return posixpath.relpath(api_page, page_dir) if page_dir else api_page
+
+
+def _import_targets(node: ast.stmt, package: list[str]) -> list[str]:
+    r"""Absolute module names named by one ``import`` or ``from ... import`` statement."""
+    if isinstance(node, ast.Import):
+        return [alias.name for alias in node.names]
+    base = package[: len(package) - node.level + 1] if node.level else []
+    prefix = ".".join(base + ([node.module] if node.module else []))
+    return [prefix] if node.module else [f"{prefix}.{alias.name}" for alias in node.names]
+
+
+def _is_type_checking(node: ast.AST) -> bool:
+    test = getattr(node, "test", None)
+    return isinstance(node, ast.If) and (
+        (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING")
+        or (isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING")
+    )
+
+
+def _is_main_block(node: ast.AST) -> bool:
+    test = getattr(node, "test", None)
+    return (
+        isinstance(node, ast.If)
+        and isinstance(test, ast.Compare)
+        and isinstance(test.left, ast.Name)
+        and test.left.id == "__name__"
+    )
+
+
+def _runtime_imports(path: pathlib.Path, module: str, deprecated: set) -> list[tuple[str, bool]]:
+    r"""torchebm modules one source file imports at run time.
+
+    Each entry is ``(module, at_load)``; ``at_load`` marks imports that run
+    when the file is imported (module or class level) rather than inside a
+    function. ``TYPE_CHECKING`` blocks, the ``__main__`` block and the
+    functions it calls, and deprecated top-level classes and functions are
+    skipped.
+    """
+    tree = ast.parse(path.read_text())
+    package = module.split(".") if path.name == "__init__.py" else module.split(".")[:-1]
+    entry_points = {
+        call.func.id
+        for stmt in tree.body
+        if _is_main_block(stmt)
+        for call in ast.walk(stmt)
+        if isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
     }
-    energies = len(
-        [
-            c
-            for c in _concrete(_exported_classes("torchebm.core"))
-            if any(b.__name__ == "BaseModel" for b in c.__mro__)
-        ]
-    )
-    body = "\n".join(
-        [
-            "graph LR",
-            f'    field["energy / field<br/>core: {energies} analytic energies · models"]',
-            f'    interp["interpolants ({counts["interpolants"]})"]',
-            f'    coup["couplings ({counts["couplings"]})"]',
-            f'    integ["integrators ({counts["integrators"]})"]',
-            f'    samp["samplers ({counts["samplers"]})"]',
-            f'    loss["objectives ({counts["losses"]})"]',
-            f'    data[("datasets ({counts["datasets"]})")]',
-            '    out(("samples"))',
-            "    field --> samp",
-            "    field --> loss",
-            "    interp --> loss",
-            "    interp --> samp",
-            "    coup --> loss",
-            "    integ --> samp",
-            "    samp -- negatives --> loss",
-            "    data --> loss",
-            "    samp --> out",
-        ]
-    )
-    return _fence(body)
+    found = []
+
+    def visit(node: ast.AST, at_load: bool) -> None:
+        for child in ast.iter_child_nodes(node):
+            if _is_type_checking(child) or _is_main_block(child):
+                continue
+            is_def = isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            if is_def and node is tree and (child.name in entry_points or (module, child.name) in deprecated):
+                continue
+            if isinstance(child, (ast.Import, ast.ImportFrom)):
+                targets = _import_targets(child, package)
+                found.extend((target, at_load) for target in targets if target.startswith("torchebm."))
+            visit(child, at_load and not isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)))
+
+    visit(tree, True)
+    return found
 
 
-def _energies_diagram() -> str:
-    r"""Analytic energies in ``torchebm.core`` under ``BaseModel``."""
-    lines = ["graph TD", '    BaseModel(["BaseModel"])']
-    for cls in _concrete(_exported_classes("torchebm.core")):
-        chain = [c.__name__ for c in _torchebm_chain(cls)]
-        if "BaseModel" in chain[1:]:
-            lines.append(f"    BaseModel --> {cls.__name__}")
-    return _fence("\n".join(lines))
+def _import_deprecations() -> None:
+    r"""Register deprecations without loading optional CUDA kernels."""
+    root = pathlib.Path(importlib.import_module("torchebm").__file__).parent
+    for path in root.rglob("*.py"):
+        if "_deprecation" in path.read_text(encoding="utf-8"):
+            module = path.relative_to(root.parent).with_suffix("")
+            importlib.import_module(".".join(module.parts).removesuffix(".__init__"))
+
+
+def _package_graph() -> tuple[dict[str, int], dict[str, list[str]]]:
+    r"""Layer of each subpackage and the subpackages it imports at run time.
+
+    A subpackage is placed one layer above every subpackage it imports. Imports
+    enter the ordering strongest first: module-level imports of torchebm
+    code, then module-level imports of plain modules that import nothing from
+    torchebm (torch functions such as ``models.functional``), then imports
+    inside functions. An import that would close a cycle is left out of the
+    ordering but still listed.
+    """
+    from torchebm._deprecation import DEPRECATIONS
+
+    _import_deprecations()
+    deprecated = {info.key for info in DEPRECATIONS.values()}
+    root = pathlib.Path(importlib.import_module("torchebm").__file__).parent
+    imports, packages = {}, set()
+    for path in sorted(root.rglob("*.py")):
+        parts = ("torchebm", *path.relative_to(root).with_suffix("").parts)
+        module = ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
+        imports[module] = _runtime_imports(path, module, deprecated)
+        if parts[-1] == "__init__":
+            packages.add(module)
+    subpackages = _subpackages()
+    strength = {}
+    for module, found in imports.items():
+        source = module.split(".")[1] if "." in module else None
+        for target, at_load in found:
+            dep = target.split(".")[1]
+            if source not in subpackages or dep not in subpackages or dep == source:
+                continue
+            torch_only = target not in packages and not imports.get(target)
+            rank = int(torch_only) if at_load else 2
+            strength[source, dep] = min(rank, strength.get((source, dep), 2))
+    order = {name: set() for name in subpackages}
+
+    def reaches(start: str, goal: str, seen: tuple = ()) -> bool:
+        return start == goal or any(
+            reaches(nxt, goal, seen + (start,)) for nxt in order[start] if nxt not in seen
+        )
+
+    for (source, dep), _ in sorted(strength.items(), key=lambda item: (item[1], item[0])):
+        if not reaches(dep, source):
+            order[source].add(dep)
+    layer = {}
+
+    def depth(name: str, path: tuple = ()) -> int:
+        if name not in layer:
+            below = [depth(dep, path + (name,)) for dep in order[name] if dep not in path]
+            layer[name] = 1 + max(below, default=-1)
+        return layer[name]
+
+    for name in subpackages:
+        depth(name)
+    return layer, {name: [d for d in subpackages if (name, d) in strength] for name in subpackages}
+
+
+def _components_diagram(page_src_uri: str) -> str:
+    r"""Layered diagram of the subpackages on PyTorch, top layer first.
+
+    Each box is a subpackage, linked to its API page and labelled with the
+    subpackages it imports; ``↑`` marks an import of a subpackage that is not
+    in a lower layer.
+    """
+    layer, uses = _package_graph()
+    page_dir = posixpath.dirname(page_src_uri)
+    lines = ['<div class="tebm-stack" markdown>', ""]
+    for level in range(max(layer.values()), -1, -1):
+        lines.append('<div class="tebm-stack-row" markdown>')
+        for name in [n for n in uses if layer[n] == level]:
+            deps = ", ".join(("↑" if layer[d] >= level else "") + f"`{d}`" for d in uses[name])
+            imports = f'<span class="tebm-stack-imports">imports {deps}</span>' if deps else ""
+            lines.append(
+                f'<div class="tebm-stack-box" markdown="span">'
+                f"[`{name}`]({_api_link(name, page_dir)}){imports}</div>"
+            )
+        lines += ["</div>", ""]
+    lines += [
+        '<div class="tebm-stack-row"><div class="tebm-stack-box tebm-stack-base">PyTorch</div></div>',
+        "",
+        "</div>",
+    ]
+    return "\n".join(lines)
+
+
+def _class_table(classes: list[type]) -> str:
+    r"""One row per class: its name linked to its API entry, and its docstring summary."""
+    lines = ["| Class | Summary |", "| --- | --- |"]
+    for cls in classes:
+        ref = f"{cls.__module__}.{cls.__qualname__}"
+        lines.append(f"| [`{cls.__name__}`][{ref}] | {_summary(cls)} |")
+    return "\n".join(lines)
+
+
+def _base_classes_table() -> str:
+    r"""Link the root base classes exported by torchebm.core to their API entries."""
+    core = importlib.import_module("torchebm.core")
+    lines = ["| Base class | Module |", "| --- | --- |"]
+    for name in sorted(getattr(core, "__all__", [])):
+        obj = getattr(core, name, None)
+        if not inspect.isclass(obj):
+            continue
+        is_root_base = name.startswith("Base") and len(_torchebm_chain(obj)) == 1
+        if is_root_base or name == "TorchEBMModule":
+            ref = f"{obj.__module__}.{obj.__qualname__}"
+            lines.append(f"| [`{name}`][{ref}] | `{obj.__module__}` |")
+    return "\n".join(lines)
+
+
+def _deprecations_table() -> str:
+    r"""Every declared deprecation with its replacement and removal release."""
+    from torchebm._deprecation import DEPRECATIONS
+
+    _import_deprecations()
+    lines = ["| Deprecated | Use instead | Removed in |", "| --- | --- | --- |"]
+    for info in sorted(DEPRECATIONS.values(), key=lambda info: info.key):
+        lines.append(f"| {info.name} | {info.replacement} | {info.until} |")
+    return "\n".join(lines)
+
+
+def _table(key: str) -> str:
+    if key == "base_classes":
+        return _base_classes_table()
+    if key == "deprecations":
+        return _deprecations_table()
+    return _class_table(_family(PACKAGES[key]))
 
 
 def _subpackages() -> list[str]:
@@ -201,110 +325,46 @@ def _subpackages() -> list[str]:
 
 
 def _components_cards(page_src_uri: str) -> str:
-    r"""Compact Material ``grid cards`` block: one icon + name card per subpackage.
-
-    The package list is introspected at build time, so cards can never drift;
-    each card links to the subpackage's API page.
-    """
+    r"""Render a compact list of links to the public subpackage API pages."""
     page_dir = posixpath.dirname(page_src_uri)
-    lines = ['<div class="grid cards" markdown>', ""]
+    lines = ['<div class="component-links" markdown>', ""]
     for name in _subpackages():
         icon = CARD_ICONS.get(name, DEFAULT_CARD_ICON)
-        api_page = f"api/torchebm/{name}/index.md"
-        link = posixpath.relpath(api_page, page_dir) if page_dir else api_page
+        link = _api_link(name, page_dir)
         title = name.upper() if name == "cuda" else name.capitalize()
-        lines.append(
-            f"-   [:{icon.replace('/', '-')}:{{ .lg .middle }} __{title}__]({link})"
-        )
-        lines.append("")
-    lines.append("</div>")
+        lines.append(f"-   [:{icon.replace('/', '-')}: {title}]({link})")
+    lines.extend(["", "</div>"])
     return "\n".join(lines)
 
 
-def _package_blurb(name: str) -> str:
-    if name in PACKAGE_BLURBS:
-        return PACKAGE_BLURBS[name]
-    try:
-        doc = importlib.import_module(f"torchebm.{name}").__doc__ or ""
-        return doc.strip().splitlines()[0] if doc.strip() else ""
-    except Exception:  # noqa: BLE001
-        return ""
-
-
 def _packages_tree() -> str:
-    r"""The ``torchebm/`` layout tree, one line per live subpackage."""
+    r"""List the public subpackages under torchebm/."""
     subs = _subpackages()
     lines = ["```", "torchebm/"]
     for i, name in enumerate(subs):
         branch = "└──" if i == len(subs) - 1 else "├──"
-        lines.append(f"{branch} {name + '/':<14} # {_package_blurb(name)}")
+        lines.append(f"{branch} {name}/")
     lines.append("```")
     return "\n".join(lines)
 
 
-def _contracts_table() -> str:
-    r"""Root base classes in ``torchebm.core`` with their docstring contracts.
-
-    Root means no ``Base*`` ancestor of its own; family-level bases
-    (e.g. ``BaseContrastiveDivergence``) belong to their subpackage trees.
-    """
-    core = importlib.import_module("torchebm.core")
-    rows: list[tuple[str, str]] = []
-    for name in sorted(getattr(core, "__all__", [])):
-        obj = getattr(core, name, None)
-        if not inspect.isclass(obj):
-            continue
-        is_root_base = name.startswith("Base") and len(_torchebm_chain(obj)) == 1
-        if not (is_root_base or name == "TorchEBMModule"):
-            continue
-        doc = (inspect.getdoc(obj) or "").strip().splitlines()
-        rows.append((name, doc[0] if doc else ""))
-    lines = ["| Base class | Contract |", "| --- | --- |"]
-    for name, desc in rows:
-        lines.append(f"| `{name}` | {desc} |")
+def _components_list() -> str:
+    r"""Plain-text list of the public classes per subpackage, for llms.txt."""
+    lines = ["Key components:"]
+    for name in (*PACKAGES, "models"):
+        classes = ", ".join(c.__name__ for c in _concrete(_exported_classes(f"torchebm.{name}")))
+        lines.append(f"- {name.capitalize()}: {classes}")
     return "\n".join(lines)
 
 
-def _render(key: str) -> str | None:
-    try:
-        if key == "components":
-            return _components_diagram()
-        if key == "energies":
-            return _energies_diagram()
-        if key in TREE_PACKAGES:
-            return _tree_diagram(TREE_PACKAGES[key])
-    except Exception as exc:  # noqa: BLE001 - never fail the build over a diagram
-        logger.warning("gen_diagrams: could not render %r (%s)", key, exc)
-        return None
-    logger.warning("gen_diagrams: unknown diagram key %r", key)
-    return None
+def expand_components(description: str) -> str:
+    r"""Insert the public component list into the llms.txt description."""
+    return LIST_MARKER.sub(lambda _: _components_list(), description)
 
 
-def on_page_markdown(markdown: str, page, config, files) -> str:
-    def replace(match: re.Match) -> str:
-        rendered = _render(match.group(1))
-        return rendered if rendered is not None else ""
-
-    markdown = MARKER.sub(replace, markdown)
-    if CARDS_MARKER.search(markdown):
-        try:
-            cards = _components_cards(page.file.src_uri)
-        except Exception as exc:  # noqa: BLE001 - never fail the build
-            logger.warning("gen_diagrams: could not render cards (%s)", exc)
-            cards = ""
-        markdown = CARDS_MARKER.sub(lambda _: cards, markdown)
-    for marker, renderer in ((TREE_MARKER, _packages_tree), (CONTRACTS_MARKER, _contracts_table)):
-        if marker.search(markdown):
-            try:
-                block = renderer()
-            except Exception as exc:  # noqa: BLE001 - never fail the build
-                logger.warning("gen_diagrams: could not render %s (%s)", renderer.__name__, exc)
-                block = ""
-            markdown = marker.sub(lambda _: block, markdown)
-    return markdown
-
-
-def on_page_content(html: str, page, config, files) -> str:
-    if 'class="mermaid"' in html:
-        html += "\n" + MERMAID_JS
-    return html
+def render_markdown(markdown: str, src_uri: str) -> str:
+    r"""Expand component markers relative to the source page."""
+    markdown = MARKER.sub(lambda _: _components_diagram(src_uri), markdown)
+    markdown = TABLE_MARKER.sub(lambda match: _table(match.group(1)), markdown)
+    markdown = CARDS_MARKER.sub(lambda _: _components_cards(src_uri), markdown)
+    return TREE_MARKER.sub(lambda _: _packages_tree(), markdown)

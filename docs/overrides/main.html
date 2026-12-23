@@ -5,20 +5,47 @@
   <meta name="google-site-verification" content="iy_Kc5UEJ0ls_AP4oXtSSr8F3Vudo6LP933qWL3Tnfk" />
 
   {% if page %}
+  {% set social_title = (page.meta and page.meta.title) or page.title or config.site_name %}
+  {% set social_description = (page.meta and page.meta.description) or config.site_description %}
   <!-- Open Graph -->
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="{{ page.meta.get('title', page.title) or config.site_name }}" />
-  <meta property="og:description" content="{{ page.meta.get('description', '') or config.site_description }}" />
+  <meta property="og:title" content="{{ social_title | e }}" />
+  <meta property="og:description" content="{{ social_description | e }}" />
   <meta property="og:url" content="{{ page.canonical_url }}" />
-  <meta property="og:image" content="{{ config.site_url }}assets/images/social_card.png" />
+  <meta property="og:image" content="{{ config.site_url | trim('/') }}/assets/images/social_card.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:site_name" content="{{ config.site_name }}" />
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="{{ page.meta.get('title', page.title) or config.site_name }}" />
-  <meta name="twitter:description" content="{{ page.meta.get('description', '') or config.site_description }}" />
-  <meta name="twitter:image" content="{{ config.site_url }}assets/images/social_card.png" />
+  <meta name="twitter:title" content="{{ social_title | e }}" />
+  <meta name="twitter:description" content="{{ social_description | e }}" />
+  <meta name="twitter:image" content="{{ config.site_url | trim('/') }}/assets/images/social_card.png" />
+  {% endif %}
+
+  {% if page and page.canonical_url and page.url == nav.homepage.url %}
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareSourceCode",
+      "name": {{ config.site_name | tojson }},
+      "description": {{ config.site_description | tojson }},
+      "url": {{ page.canonical_url | tojson }},
+      "codeRepository": {{ config.repo_url | tojson }},
+      "programmingLanguage": "Python",
+      "runtimePlatform": "PyTorch",
+      "license": "https://opensource.org/licenses/MIT",
+      "author": {"@type": "Person", "name": {{ config.site_author | tojson }}},
+      "identifier": "https://doi.org/10.5281/zenodo.22146744"
+    }
+  </script>
+  {% endif %}
+{% endblock %}
+
+{% block footer %}
+  {{ super() }}
+  {% if page and page.url != nav.homepage.url and (page.previous_page or page.next_page) %}
+    {% include "partials/mobile-nav.html" %}
   {% endif %}
 {% endblock %}

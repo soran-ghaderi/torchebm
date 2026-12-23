@@ -45,7 +45,7 @@ class BaseSampler(Schedulable, TorchEBMModule, ABC):
     consumes. Step sizes, noise scales and temperatures are `BaseScheduler`
     parameters set at construction, reset at every call and advanced once per
     step together with those of a `Schedulable` model such as
-    `InteractionModel`; `FlowSampler` also accepts a custom time grid per call.
+    `RepulsiveInteraction`; `FlowSampler` also accepts a custom time grid per call.
 
     Args:
         model (nn.Module): Deprecated. Model sampled by `sample()`; pass the

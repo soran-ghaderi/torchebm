@@ -1,0 +1,24 @@
+{# An index page is its own section's first child. Go up to the next index. #}
+{% set up = namespace(page=nav.homepage, title="Home") %}
+{% for section in page.ancestors | reverse if section.children %}
+  {% set index = section.children | first %}
+  {% if index.is_index and index.url != page.url %}
+    {% set up.page = index %}
+    {% set up.title = section.title | striptags %}
+  {% endif %}
+{% endfor %}
+<nav class="mobile-nav" aria-label="Page navigation">
+  {% if page.previous_page %}
+    <a href="{{ page.previous_page.url | url }}" rel="prev" aria-label="Previous page, {{ page.previous_page.title | striptags | e }}">
+      {% include ".icons/material/chevron-left.svg" %} <span>Prev</span>
+    </a>
+  {% endif %}
+  <a href="{{ up.page.url | url }}" rel="up" aria-label="Up to {{ up.title | e }}">
+    {% include ".icons/material/arrow-up.svg" %} <span class="md-ellipsis">{{ up.title | e }}</span>
+  </a>
+  {% if page.next_page %}
+    <a href="{{ page.next_page.url | url }}" rel="next" aria-label="Next page, {{ page.next_page.title | striptags | e }}">
+      Next {% include ".icons/material/chevron-right.svg" %}
+    </a>
+  {% endif %}
+</nav>
