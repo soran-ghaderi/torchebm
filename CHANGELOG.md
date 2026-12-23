@@ -5,7 +5,7 @@ All notable changes to ∇ TorchEBM will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.9.5](https://github.com/soran-ghaderi/torchebm/compare/v0.9.4...v0.9.5) - 2026-12-04
+## [0.9.5](https://github.com/soran-ghaderi/torchebm/compare/v0.9.4...v0.9.5) - 2026-12-23
 
 ### Added
 
@@ -13,11 +13,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`7dceb3c`](https://github.com/soran-ghaderi/torchebm/commit/7dceb3c9c4ca7ddda3f4a56140b68d7f0163606f) - add the w-flow loss for one-step generators
 - [`a85fab5`](https://github.com/soran-ghaderi/torchebm/commit/a85fab5ad55c104b4abcb047988cc336f9606b5e) - add source-fixed log-domain sinkhorn with a kl-relaxed target marginal
 - [`c42c107`](https://github.com/soran-ghaderi/torchebm/commit/c42c1073b5cc6a1181fff657a837e71fd106603a) - add the unbalanced ot option of uot-gf to the w-flow loss
+- [`4bcbf72`](https://github.com/soran-ghaderi/torchebm/commit/4bcbf7230ad5d35ceb43e664496a71df115aca82) - add a stop-gradient loss with a pluggable target
+- [`e77c60a`](https://github.com/soran-ghaderi/torchebm/commit/e77c60a9e976bec28643642d0f423c650212acc1) - support plain and conditional mlps with scalar outputs and rename repulsive interaction
+- [`f1aa956`](https://github.com/soran-ghaderi/torchebm/commit/f1aa9565ef7fb28a23a2df35d755a0ab4f950a8d) - add ode and sde presets for flow sampling
+- [`ecfafc5`](https://github.com/soran-ghaderi/torchebm/commit/ecfafc57e21b6a0764cc3c0e1f9353a9b9899fb5) - support fresh sampling, weighted mixtures and configurable checkerboards
+- [`491bf09`](https://github.com/soran-ghaderi/torchebm/commit/491bf0924ae9a12cb3971e47949f3c4c93defffc) - support batched temperature evaluation
+- [`1aa8278`](https://github.com/soran-ghaderi/torchebm/commit/1aa82786360bc83c1875739281dd3a0347c7258c) - add energy matching input preparation for flow and joint training
+- [`eed7b14`](https://github.com/soran-ghaderi/torchebm/commit/eed7b14de026cd0f57452053d40cf37f7ead1d75) - showcase generative models with interactive sampling animations
+
+### Changed
+
+- [`af62ba0`](https://github.com/soran-ghaderi/torchebm/commit/af62ba03b1aca66e243679398fd02b8d8e2f206f) - use mlp and repulsive interaction across training examples
+- [`1cfd134`](https://github.com/soran-ghaderi/torchebm/commit/1cfd134ebd72d6b30f5f530b6178a1b5d731fd1e) - reuse public dataset and training apis across examples
+- [`0486779`](https://github.com/soran-ghaderi/torchebm/commit/0486779ae44f897007b0f2401a27f4c025a08fdd) - use ode sampler and clarify sampling demonstrations
+- [`07c5d10`](https://github.com/soran-ghaderi/torchebm/commit/07c5d10fad023e6956f51824b1a27c09a01c72f1) - remove dependency on models and simplify internal imports
 
 ### Other
 
 - [`cd0e587`](https://github.com/soran-ghaderi/torchebm/commit/cd0e5873a6709d8ffec7fb2cd4ed5cc4f7b0346b) - add a w-flow 2d example on an imbalanced gaussian mixture
 - [`dcfa2a0`](https://github.com/soran-ghaderi/torchebm/commit/dcfa2a0e02b80ac116a8af36291c5e4ed93c3d53) - mark flow maps and one-step generators as supported
+- [`4dad3ba`](https://github.com/soran-ghaderi/torchebm/commit/4dad3baa1869da9ca1c3a572bb73f10100eff79e) - check the stop-gradient loss under compile, fsdp2 and bf16
+- [`f603466`](https://github.com/soran-ghaderi/torchebm/commit/f6034661382fafa53038878774d4d085b3c18274) - add the stop-gradient loss on the meanflow step
+- [`feb7ef6`](https://github.com/soran-ghaderi/torchebm/commit/feb7ef63170f66bd4b1cdab2555b9f8360a3d524) - merge the concept pages into concepts, training and sampling and use plain wording
+- [`f270c76`](https://github.com/soran-ghaderi/torchebm/commit/f270c7610403862fb73b99ff79580053e81dbffb) - rename example folders, move mixed-field matching
+- [`831e659`](https://github.com/soran-ghaderi/torchebm/commit/831e6591881bb1495be3cd7b0180206f628f7d99) - use plain wording and one term for time-invariant models in the docstrings
+- [`e183716`](https://github.com/soran-ghaderi/torchebm/commit/e183716fdd53393cb0893856691e991d92407505) - wrap a long docstring line in the gradient descent sampler
+- [`ff0c6fc`](https://github.com/soran-ghaderi/torchebm/commit/ff0c6fc135e09b259824758f2a641adf6d6670b1) - update training and sampling guides for the new model and sampler apis
+- [`309a257`](https://github.com/soran-ghaderi/torchebm/commit/309a25702826dc07c11fff31eb080270363ebb0b) - refresh the penrose logo and remove unused icons
+- [`15ae583`](https://github.com/soran-ghaderi/torchebm/commit/15ae5838ccd4476383ebb17690ed6883f589fcb1) - improve mobile navigation, typography, syntax highlighting and page metadata
+- [`cbb2814`](https://github.com/soran-ghaderi/torchebm/commit/cbb28144840957fb7894cd43afc497bcd4c9bfa3) - highlight generative modeling, research results and the software doi
+- [`759fc90`](https://github.com/soran-ghaderi/torchebm/commit/759fc90a5fac0431b74df44a6371c502c670c957) - migrate documentation from mkdocs to zensical
+- [`13cf3b3`](https://github.com/soran-ghaderi/torchebm/commit/13cf3b3daeeec60c40cd0baea1148f1c70bd0b29) - consolidate example descriptions in python docstrings
+- [`700cc25`](https://github.com/soran-ghaderi/torchebm/commit/700cc25d9e5d55143058f45fe16bc461e21fcdde) - simplify getting started, api reference, developer guides and faq
+- [`c082c37`](https://github.com/soran-ghaderi/torchebm/commit/c082c37876118fcc43465e7101d9844321d48b5f) - unify styling and improve responsive layouts and blog previews
+- [`c5f879c`](https://github.com/soran-ghaderi/torchebm/commit/c5f879cdb204cf028efb4e202ffd35482d1cc047) - revise hamiltonian mechanics and hmc derivations and figures
+- [`0765f82`](https://github.com/soran-ghaderi/torchebm/commit/0765f820067665c73dc44ecc68b8e8b6456dde77) - remove outdated langevin article and update concept references
+- [`c33803c`](https://github.com/soran-ghaderi/torchebm/commit/c33803c604642e950d065990238fd8f679a9c8c0) - build with zensical and deploy to gh-pages + run tests on nightly pushes and pull requests
+- [`5bcfaa9`](https://github.com/soran-ghaderi/torchebm/commit/5bcfaa96f57cf0728cfeeb6d754669d9f3e94101) - remove unfinished neural energy functions and Schrödinger bridges posts
+- [`17221b5`](https://github.com/soran-ghaderi/torchebm/commit/17221b511ddd58f1d8fe934d1861c6a3358972dc) - restore mike versioning for zensical deployment
 
 ## [0.9.4](https://github.com/soran-ghaderi/torchebm/compare/v0.9.3...v0.9.4) - 2026-11-30
 
