@@ -285,6 +285,9 @@ extra:
       link: https://orcid.org/0009-0004-6564-4517
     - icon: material/web
       link: https://soran-ghaderi.github.io/
+  version:
+    provider: mike
+    alias: true
   generator: false
 
 extra_css:

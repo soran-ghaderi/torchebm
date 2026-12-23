@@ -1,9 +1,5 @@
-r"""Prepare Zensical sources and configuration from mkdocs.yml.
+r"""Prepare Zensical sources and configuration from mkdocs.yml."""
 
-Use --pages before a production build to preserve the public /latest/ URLs.
-"""
-
-from argparse import ArgumentParser
 from pathlib import Path
 from shutil import copy2
 
@@ -28,36 +24,7 @@ SettingsLoader.add_multi_constructor(
 )
 
 
-def configure_pages(config: dict) -> None:
-    r"""Publish under latest/ and redirect the project root, preserving deep links."""
-    output = ROOT / "build" / "pages"
-    output.mkdir(parents=True, exist_ok=True)
-    config["site_dir"] = "build/pages/latest"
-    config["site_url"] = config["site_url"].rstrip("/") + "/latest/"
-    (output / "index.html").write_text(
-        f"""<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>TorchEBM</title>
-  <link rel="icon" href="latest/{config['theme']['favicon']}">
-  <link rel="canonical" href="latest/">
-  <script>location.replace("latest/" + location.search + location.hash)</script>
-  <meta http-equiv="refresh" content="0; url=latest/">
-</head>
-<body><a href="latest/">TorchEBM documentation</a></body>
-</html>
-""",
-        encoding="utf-8",
-    )
-    (output / "robots.txt").write_text(
-        "User-agent: *\nAllow: /torchebm/latest/\nDisallow: /torchebm/0.\n"
-        f"Sitemap: {config['site_url']}sitemap.xml\n",
-        encoding="utf-8",
-    )
-
-
-def prepare(*, github_pages: bool = False) -> None:
+def prepare() -> None:
     r"""Generate examples, component tables and links before Zensical runs."""
     if CONFIG.exists() and not CONFIG.read_text(encoding="utf-8").startswith(HEADER):
         raise FileExistsError(f"Refusing to overwrite a hand-written {CONFIG.name}")
@@ -66,8 +33,6 @@ def prepare(*, github_pages: bool = False) -> None:
     )
     config["docs_dir"] = "build/zensical/docs"
     config["site_dir"] = "build/zensical/site"
-    if github_pages:
-        configure_pages(config)
     pages = gen_examples.generate_pages(config)
     for plugin in config["plugins"]:
         if isinstance(plugin, dict) and "llmstxt" in plugin:
@@ -121,6 +86,4 @@ def prepare(*, github_pages: bool = False) -> None:
 
 
 if __name__ == "__main__":
-    parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--pages", action="store_true", help="Build for GitHub Pages")
-    prepare(github_pages=parser.parse_args().pages)
+    prepare()

@@ -28,14 +28,12 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
-          cache-dependency-path: |
-            pyproject.toml
-            requirements-docs.txt
+          cache-dependency-path: pyproject.toml
       - &install
         name: Install documentation dependencies
         run: |
           python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch>=2.10'
-          python -m pip install -r requirements-docs.txt
+          python -m pip install -e '.[docs]'
       - &prepare
         name: Prepare Zensical sources
         run: python -m scripts.prepare_zensical
@@ -83,6 +81,7 @@ jobs:
             xargs -0 -r -P 4 jpegoptim --strip-all --all-progressive --max=75 --preserve
       - name: Deploy with Mike
         run: |
+          python -m pip install 'git+https://github.com/squidfunk/mike.git@c6935e99fd13a3a4e752393febf08f69940e337c'
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
 
