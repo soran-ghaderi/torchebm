@@ -33,6 +33,17 @@ _MODEL_BOUND_DEPRECATION = declare_deprecation(
 )
 
 
+class _ConstantTensorScheduler(BaseScheduler):
+    r"""Constant schedule for a tensor, which `ConstantScheduler` rejects."""
+
+    def __init__(self, value: torch.Tensor):
+        super().__init__(0.0)
+        self.start_value = self.current_value = value
+
+    def _compute_value(self) -> torch.Tensor:
+        return self.start_value
+
+
 class LangevinDynamics(BaseSampler):
     r"""
     Langevin Dynamics sampler.
@@ -51,7 +62,9 @@ class LangevinDynamics(BaseSampler):
         model: Deprecated. Energy-based model sampled by `sample()`; construct
             without it and call ``sampler(model, x, ...)``.
         step_size: Step size for gradient descent. Float or `BaseScheduler`.
-        noise_scale: Scale of Gaussian noise injection. Float or `BaseScheduler`.
+        noise_scale: Scale of Gaussian noise injection. Float, `BaseScheduler`,
+            or a tensor of shape (batch_size,) giving each sample its own
+            scale. A `BaseScheduler` may also return such a tensor.
         decay: Damping coefficient (not supported).
         clamp: Optional (min, max) bounds applied to the state after every
             step. Standard stabilization for image-space EBMs (e.g. [-1, 1]).
@@ -81,7 +94,7 @@ class LangevinDynamics(BaseSampler):
         self,
         model: Optional[BaseModel] = None,
         step_size: Union[float, BaseScheduler] = 1e-3,
-        noise_scale: Union[float, BaseScheduler] = 1.0,
+        noise_scale: Union[float, torch.Tensor, BaseScheduler] = 1.0,
         decay: float = 0.0,
         clamp: Optional[Tuple[float, float]] = None,
         dtype: torch.dtype = torch.float32,
@@ -93,6 +106,15 @@ class LangevinDynamics(BaseSampler):
             _MODEL_BOUND_DEPRECATION.warn()
 
         self._register_param("step_size", step_size, positive=True)
+        if torch.is_tensor(noise_scale):
+            if noise_scale.ndim > 1 or not (noise_scale > 0).all():
+                raise ValueError(
+                    "noise_scale tensor must have shape (batch_size,) and positive "
+                    f"entries, got shape {tuple(noise_scale.shape)}"
+                )
+            noise_scale = _ConstantTensorScheduler(
+                noise_scale.detach().clone().to(self.device)
+            )
         self._register_param("noise_scale", noise_scale, positive=True)
 
         if clamp is not None and clamp[0] >= clamp[1]:
@@ -107,6 +129,18 @@ class LangevinDynamics(BaseSampler):
             device=self.device,
             dtype=self.dtype,
         )
+
+    def _noise_scale(self, x: torch.Tensor) -> Union[float, torch.Tensor]:
+        r"""Current `noise_scale`, a tensor being shaped to broadcast over `x`."""
+        scale = self.get_scheduled_value("noise_scale")
+        if not torch.is_tensor(scale):
+            return scale
+        if scale.ndim > 1 or scale.numel() not in (1, x.shape[0]):
+            raise ValueError(
+                f"noise_scale tensor must have shape ({x.shape[0]},) to match the "
+                f"batch of x, got {tuple(scale.shape)}"
+            )
+        return scale.to(x.device, x.dtype).view(-1, *([1] * (x.ndim - 1)))
 
     @torch.no_grad()
     def forward(
@@ -130,7 +164,7 @@ class LangevinDynamics(BaseSampler):
             x = self.integrator.step(
                 state={"x": x},
                 step_size=self.get_scheduled_value("step_size"),
-                noise_scale=self.get_scheduled_value("noise_scale"),
+                noise_scale=self._noise_scale(x),
                 drift=score,
                 generator=generator,
             )["x"]
@@ -227,7 +261,7 @@ class LangevinDynamics(BaseSampler):
                 x = self.integrator.step(
                     state=state,
                     step_size=self.get_scheduled_value("step_size"),
-                    noise_scale=self.get_scheduled_value("noise_scale"),
+                    noise_scale=self._noise_scale(x),
                     drift=drift,
                     generator=generator,
                 )["x"]
