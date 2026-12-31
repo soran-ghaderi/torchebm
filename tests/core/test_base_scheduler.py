@@ -153,6 +153,29 @@ def test_constant_scheduler_behavior():
         assert scheduler.step_count == current_step_count_before + 1  # Verify increment
 
 
+def test_constant_scheduler_tensor_reset_and_restore():
+    value = torch.tensor([0.25, 1.0], dtype=torch.float64, requires_grad=True)
+    scheduler = ConstantScheduler(value)
+    initial = scheduler.get_value()
+    torch.testing.assert_close(initial, value)
+    assert not initial.requires_grad
+    assert initial.data_ptr() != value.data_ptr()
+    assert scheduler.step() is initial
+
+    restored = ConstantScheduler(0.0)
+    restored.load_state_dict(scheduler.state_dict())
+    assert restored.step_count == 1
+    torch.testing.assert_close(restored.step(), value)
+    restored.reset()
+    assert restored.step_count == 0
+    torch.testing.assert_close(restored.get_value(), value)
+
+
+def test_scalar_decay_rejects_tensor_start():
+    with pytest.raises(TypeError, match="start_value"):
+        ExponentialDecayScheduler(torch.ones(2), decay_rate=0.5)
+
+
 def test_exponential_scheduler_behavior():
     """Specific test for ExponentialDecayScheduler logic."""
     args = {"start_value": 1.0, "decay_rate": 0.9, "min_value": 0.01}
