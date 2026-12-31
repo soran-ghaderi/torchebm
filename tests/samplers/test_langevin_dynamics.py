@@ -1,6 +1,6 @@
 import pytest
 import torch
-from torchebm.core import BaseScheduler, ExponentialDecayScheduler
+from torchebm.core import BaseScheduler, ConstantScheduler, ExponentialDecayScheduler
 from torchebm.core.base_model import BaseModel, GaussianModel
 from torchebm.samplers import LangevinDynamics
 from tests.conftest import requires_cuda
@@ -309,10 +309,6 @@ def test_langevin_integrator_dtype_mismatch(energy_function):
 
 
 class _PerStepTensorScheduler(BaseScheduler):
-    def __init__(self, scale):
-        super().__init__(0.0)
-        self.start_value = self.current_value = scale
-
     def _compute_value(self):
         return self.start_value * 0.5**self.step_count
 
@@ -340,6 +336,23 @@ def test_langevin_per_sample_noise_scale():
         torch.testing.assert_close(out[i], _run_langevin(value, x)[i])
 
 
+def test_langevin_fp16_noise_scale_matches_scalar():
+    x = torch.zeros(2, 2, dtype=torch.float16)
+
+    def run(scale):
+        sampler = LangevinDynamics(step_size=0.1, noise_scale=scale, device="cpu")
+        return sampler(
+            torch.nn.Identity(),
+            x,
+            n_steps=1,
+            generator=torch.Generator().manual_seed(0),
+        )
+
+    out = run(torch.tensor([1e-4, 200.0]))
+    torch.testing.assert_close(out[0], run(1e-4)[0], atol=1e-7, rtol=1e-3)
+    torch.testing.assert_close(out[1], run(200.0)[1])
+
+
 def test_langevin_scheduler_tensor_noise_scale():
     x = torch.randn(2, 3)
     scale = torch.tensor([0.2, 1.5])
@@ -350,6 +363,35 @@ def test_langevin_scheduler_tensor_noise_scale():
             ExponentialDecayScheduler(start_value=value, decay_rate=0.5), x
         )
         torch.testing.assert_close(out[i], expected[i])
+
+
+def test_langevin_tensor_schedule_starts_at_reset_and_handles_zero():
+    scale = torch.tensor([0.0, 1.0])
+    scheduler = _PerStepTensorScheduler(scale)
+    sampler = LangevinDynamics(step_size=0.5, noise_scale=scheduler)
+    x = torch.zeros(2, 2)
+    for _ in range(2):
+        out = sampler(
+            torch.nn.Identity(),
+            x,
+            n_steps=1,
+            generator=torch.Generator().manual_seed(1),
+        )
+        noise = torch.randn(x.shape, generator=torch.Generator().manual_seed(1))
+        torch.testing.assert_close(out, scale[:, None] * noise)
+        torch.testing.assert_close(scheduler.get_value(), scale * 0.5)
+
+
+def test_langevin_tensor_registration_is_specific_to_noise_scale():
+    scale = torch.tensor([0.2, 0.5])
+    sampler = LangevinDynamics(noise_scale=scale)
+    assert type(sampler.get_schedulers()["noise_scale"]) is ConstantScheduler
+    x = torch.randn(2, 3)
+    torch.testing.assert_close(
+        _run_langevin(ConstantScheduler(scale), x), _run_langevin(scale, x)
+    )
+    with pytest.raises(TypeError, match="step_size requires a scalar"):
+        LangevinDynamics(step_size=scale)
 
 
 def test_langevin_tensor_noise_scale_generator_determinism():
@@ -383,9 +425,12 @@ def test_langevin_tensor_noise_scale_deprecated_sample():
     torch.testing.assert_close(out, _run_langevin(scale, x))
 
 
-@pytest.mark.parametrize("noise_scale", [torch.ones(2, 1), torch.tensor([1.0, 0.0])])
-def test_langevin_tensor_noise_scale_invalid_at_init(noise_scale):
-    with pytest.raises(ValueError, match=r"noise_scale tensor must have shape"):
+@pytest.mark.parametrize(
+    "noise_scale, message",
+    [(torch.ones(2, 1), "shape"), (torch.tensor([1.0, 0.0]), "positive")],
+)
+def test_langevin_tensor_noise_scale_invalid_at_init(noise_scale, message):
+    with pytest.raises(ValueError, match=f"noise_scale.*{message}"):
         LangevinDynamics(noise_scale=noise_scale)
 
 

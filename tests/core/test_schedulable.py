@@ -41,6 +41,46 @@ def test_register_param_accepts_scheduler():
     assert m.get_scheduled_value("eta") == pytest.approx(1.0)
 
 
+def test_per_sample_parameter_registration_and_replacement():
+    class Batched(_MiniSchedulable):
+        _per_sample_params = frozenset({"scale"})
+
+    m = Batched()
+    scale = torch.tensor([0.2, 0.3])
+    m._register_param("scale", scale, positive=True)
+    assert type(m.get_schedulers()["scale"]) is ConstantScheduler
+    torch.testing.assert_close(m.get_scheduled_value("scale"), scale)
+    m.register_scheduler("scale", ConstantScheduler(scale.flip(0)))
+    torch.testing.assert_close(m.get_scheduled_value("scale"), scale.flip(0))
+    m._register_param("scale", 1.0)
+    assert m.get_scheduled_value("scale") == 1.0
+
+
+def test_scalar_only_parameter_rejects_per_sample_values():
+    m = _MiniSchedulable()
+    scale = torch.ones(3)
+    with pytest.raises(TypeError, match="eta requires a scalar"):
+        m._register_param("eta", scale)
+    with pytest.raises(TypeError, match="eta requires a scalar"):
+        m._register_param("eta", ConstantScheduler(scale))
+    m._register_param("eta", 0.5)
+    with pytest.raises(TypeError, match="eta requires a scalar"):
+        m.register_scheduler("eta", ConstantScheduler(scale))
+    assert m.get_scheduled_value("eta") == 0.5
+
+
+def test_scalar_only_parameter_rejects_later_tensor_value():
+    class ChangingShape(BaseScheduler):
+        def _compute_value(self):
+            return torch.ones(2)
+
+    m = _MiniSchedulable()
+    m._register_param("eta", ChangingShape(0.1))
+    m.step_schedulers()
+    with pytest.raises(TypeError, match="eta requires a scalar"):
+        m.get_scheduled_value("eta")
+
+
 def test_register_param_positive_validation():
     m = _MiniSchedulable()
     with pytest.raises(ValueError, match="eta must be positive"):

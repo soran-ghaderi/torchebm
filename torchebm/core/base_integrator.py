@@ -6,6 +6,7 @@ import torch
 from torch import nn
 
 from torchebm.core import TorchEBMModule
+from torchebm.core.base_interpolant import expand_t_like_x
 
 
 class BaseIntegrator(TorchEBMModule, ABC):
@@ -659,27 +660,34 @@ class BaseSDERungeKuttaIntegrator(BaseRungeKuttaIntegrator):
     underlying RK scheme order.  The higher-order RK tableau improves only
     the deterministic component.
 
-    When ``diffusion`` is omitted the integrator reduces to its parent
-    ODE behaviour.
+    Omitting both ``diffusion`` and ``noise_scale`` gives the parent ODE update.
     """
 
     @staticmethod
-    def _resolve_diffusion(
+    def _noise_coefficient(
+        x: torch.Tensor,
         diffusion: Optional[torch.Tensor],
-        noise_scale: Optional[torch.Tensor],
-    ) -> Optional[torch.Tensor]:
-        r"""Return the diffusion coefficient from an explicit value or ``noise_scale``.
+        noise_scale: Optional[float | torch.Tensor],
+    ) -> Optional[float | torch.Tensor]:
+        r"""Return \(\sqrt{2D}\) without squaring low-precision tensor scales.
 
-        A scalar ``noise_scale`` is kept as a Python float (``noise_scale ** 2``)
-        rather than wrapped in a device tensor, which would force a per-step
-        host->device sync; the caller's arithmetic broadcasts it against the
-        state tensor without one.
+        Scalar scales retain the original Python float arithmetic.
         """
         if diffusion is not None:
-            return diffusion
-        if noise_scale is not None:
-            return noise_scale ** 2
-        return None
+            return (2.0 * diffusion) ** 0.5
+        if noise_scale is None:
+            return None
+        if torch.is_tensor(noise_scale):
+            if noise_scale.ndim > 1 or noise_scale.numel() not in (1, x.shape[0]):
+                raise ValueError(
+                    f"noise_scale tensor must have shape ({x.shape[0]},) to match "
+                    f"the batch of x, got {tuple(noise_scale.shape)}"
+                )
+            scale = noise_scale.to(x)
+            if scale.ndim == 1:
+                scale = expand_t_like_x(scale, x)
+            return scale.abs() * (2.0**0.5)
+        return (2.0 * noise_scale**2) ** 0.5
 
     def step(
         self,
@@ -691,7 +699,7 @@ class BaseSDERungeKuttaIntegrator(BaseRungeKuttaIntegrator):
         ] = None,
         diffusion: Optional[torch.Tensor] = None,
         noise: Optional[torch.Tensor] = None,
-        noise_scale: Optional[torch.Tensor] = None,
+        noise_scale: Optional[float | torch.Tensor] = None,
         t: Optional[torch.Tensor] = None,
         generator: Optional[torch.Generator] = None,
     ) -> Dict[str, torch.Tensor]:
@@ -709,8 +717,8 @@ class BaseSDERungeKuttaIntegrator(BaseRungeKuttaIntegrator):
             diffusion: Diffusion coefficient \(D(x, t)\) tensor.
             noise: Pre-sampled noise tensor.  When ``None``, standard
                 normal noise is generated internally.
-            noise_scale: Scalar whose square is used as \(D\) when
-                ``diffusion`` is not given.
+            noise_scale: Scalar or `(batch_size,)` tensor. Its square gives
+                \(D\) when ``diffusion`` is omitted.
             t: Current time tensor (batch,).
             generator: RNG for the internally generated Wiener noise; the
                 global RNG when ``None``. Ignored when ``noise`` is supplied.
@@ -723,17 +731,15 @@ class BaseSDERungeKuttaIntegrator(BaseRungeKuttaIntegrator):
             t = torch.zeros(x.size(0), device=x.device, dtype=x.dtype)
 
         drift_fn = self._resolve_drift(drift)
-        diffusion_val = self._resolve_diffusion(diffusion, noise_scale)
+        coefficient = self._noise_coefficient(x, diffusion, noise_scale)
 
         x_new = self._deterministic_step(x, step_size, drift_fn, t)
 
-        if diffusion_val is not None:
+        if coefficient is not None:
             if noise is None:
                 noise = torch.randn_like(x, generator=generator)
-            # step_size/diffusion_val stay Python floats to avoid a per-step host
-            # sync; ** 0.5 accepts floats and tensors, torch.sqrt would not.
             dw = noise * (step_size**0.5)
-            x_new = x_new + (2.0 * diffusion_val) ** 0.5 * dw
+            x_new = x_new + coefficient * dw
 
         return {"x": x_new}
 
@@ -749,7 +755,7 @@ class BaseSDERungeKuttaIntegrator(BaseRungeKuttaIntegrator):
         diffusion: Optional[
             Callable[[torch.Tensor, torch.Tensor], torch.Tensor]
         ] = None,
-        noise_scale: Optional[torch.Tensor] = None,
+        noise_scale: Optional[float | torch.Tensor] = None,
         t: Optional[torch.Tensor] = None,
         adaptive: Optional[bool] = None,
         inference_mode: bool = False,
@@ -767,8 +773,8 @@ class BaseSDERungeKuttaIntegrator(BaseRungeKuttaIntegrator):
             n_steps: Number of integration steps.
             drift: Explicit drift callable ``f(x, t)``.
             diffusion: Time-dependent diffusion callable ``D(x, t)``.
-            noise_scale: Scalar whose square is used as \(D\) when
-                ``diffusion`` is not given.
+            noise_scale: Scalar or `(batch_size,)` tensor. Its square gives
+                \(D\) when ``diffusion`` is omitted.
             t: 1-D time grid.
             adaptive: ``True`` for adaptive (ODE only), ``False`` for fixed.
             inference_mode: When ``True``, wraps computation in
@@ -807,22 +813,20 @@ class BaseSDERungeKuttaIntegrator(BaseRungeKuttaIntegrator):
         t_grid = self._build_time_grid(state["x"], step_size, n_steps, t)
         x = state["x"]
         drift_fn = self._resolve_drift(drift)
-        has_diffusion_fn = diffusion is not None
-        ns_const = (
-            self._resolve_diffusion(None, noise_scale)
-            if not has_diffusion_fn
-            else None
+        coefficient = (
+            self._noise_coefficient(x, None, noise_scale) if diffusion is None else None
         )
         n = t_grid.numel() - 1
         batch_size = x.size(0)
         for i in range(n):
             dt = t_grid[i + 1] - t_grid[i]
             t_batch = t_grid[i].expand(batch_size)
-            diff_val = diffusion(x, t_batch) if has_diffusion_fn else ns_const
+            if diffusion is not None:
+                coefficient = self._noise_coefficient(x, diffusion(x, t_batch), None)
             x = self._deterministic_step(x, dt, drift_fn, t_batch)
-            if diff_val is not None:
+            if coefficient is not None:
                 noise = torch.randn_like(x, generator=generator)
-                x = x + (2.0 * diff_val) ** 0.5 * noise * torch.sqrt(dt)
+                x = x + coefficient * noise * torch.sqrt(dt)
         return {"x": x}
 
 
