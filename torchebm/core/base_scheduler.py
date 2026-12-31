@@ -72,6 +72,14 @@ from typing import Dict, Any, List, Union
 import torch
 
 
+def _scalar_start(value: float) -> float:
+    if not isinstance(value, (float, int)):
+        raise TypeError(
+            f"start_value must be a float or int, got {type(value).__name__}"
+        )
+    return float(value)
+
+
 class BaseScheduler(ABC):
     r"""
     Abstract base class for parameter schedulers.
@@ -85,18 +93,18 @@ class BaseScheduler(ABC):
     the specific scheduling strategy.
 
     !!! info "Mathematical Foundation"
-        A scheduler defines a function \(f: \mathbb{N} \to \mathbb{R}\) that maps step numbers to parameter values:
+        A scheduler maps step numbers to scalar or tensor parameter values.
 
         $$v(t) = f(t)$$
 
         where \(t\) is the current step count and \(v(t)\) is the parameter value at step \(t\).
 
     Args:
-        start_value (float): Initial parameter value at step 0.
+        start_value: Initial scalar or tensor at step 0.
 
     Attributes:
-        start_value (float): The initial parameter value.
-        current_value (float): The current parameter value.
+        start_value: The initial parameter value.
+        current_value: The current parameter value.
         step_count (int): Number of steps taken since initialization or last reset.
 
     !!! example "Creating a Custom Scheduler"
@@ -131,28 +139,18 @@ class BaseScheduler(ABC):
         ```
     """
 
-    def __init__(self, start_value: float):
-        r"""
-        Initialize the base scheduler.
-
-        Args:
-            start_value (float): Initial parameter value. Must be a finite number.
-
-        Raises:
-            TypeError: If start_value is not a float or int.
-        """
-        if not isinstance(start_value, (float, int)):
-            raise TypeError(
-                f"{type(self).__name__} received an invalid start_value of type "
-                f"{type(start_value).__name__}. Expected float or int."
-            )
-
-        self.start_value = float(start_value)
+    def __init__(self, start_value: float | torch.Tensor):
+        r"""Keep an independent, detached initial value for resets."""
+        self.start_value = (
+            start_value.detach().clone()
+            if torch.is_tensor(start_value)
+            else _scalar_start(start_value)
+        )
         self.current_value = self.start_value
         self.step_count = 0
 
     @abstractmethod
-    def _compute_value(self) -> float:
+    def _compute_value(self) -> float | torch.Tensor:
         r"""
         Compute the parameter value for the current step count.
 
@@ -161,7 +159,7 @@ class BaseScheduler(ABC):
         the current `self.step_count`.
 
         Returns:
-            float: The computed parameter value for the current step.
+            The computed parameter value for the current step.
 
         !!! warning "Implementation Note"
             This method is called internally by `step()` after incrementing
@@ -169,7 +167,7 @@ class BaseScheduler(ABC):
         """
         pass
 
-    def step(self) -> float:
+    def step(self) -> float | torch.Tensor:
         r"""
         Advance the scheduler by one step and return the new parameter value.
 
@@ -178,7 +176,7 @@ class BaseScheduler(ABC):
         becomes the new current value.
 
         Returns:
-            float: The new parameter value after stepping.
+            The new parameter value after stepping.
 
         !!! example "Basic Usage"
             ```python
@@ -212,7 +210,7 @@ class BaseScheduler(ABC):
         self.current_value = self.start_value
         self.step_count = 0
 
-    def get_value(self) -> float:
+    def get_value(self) -> float | torch.Tensor:
         r"""
         Get the current parameter value without advancing the scheduler.
 
@@ -221,7 +219,7 @@ class BaseScheduler(ABC):
         the current value without stepping.
 
         Returns:
-            float: The current parameter value.
+            The current parameter value.
 
         !!! example "Query Current Value"
             ```python
@@ -295,7 +293,7 @@ class ConstantScheduler(BaseScheduler):
         where \(v_0\) is the start_value.
 
     Args:
-        start_value (float): The constant value to maintain.
+        start_value: The constant scalar or tensor to maintain.
 
     !!! example "Basic Usage"
         ```python
@@ -317,12 +315,12 @@ class ConstantScheduler(BaseScheduler):
         ```
     """
 
-    def _compute_value(self) -> float:
+    def _compute_value(self) -> float | torch.Tensor:
         r"""
         Return the constant value.
 
         Returns:
-            float: The constant start_value.
+            The constant start_value.
         """
         return self.start_value
 
@@ -407,7 +405,7 @@ class ExponentialDecayScheduler(BaseScheduler):
         Raises:
             ValueError: If decay_rate is not in (0, 1] or min_value is negative.
         """
-        super().__init__(start_value)
+        super().__init__(_scalar_start(start_value))
         if not 0.0 < decay_rate <= 1.0:
             raise ValueError(f"decay_rate must be in (0, 1], got {decay_rate}")
         if min_value < 0:
@@ -501,7 +499,7 @@ class LinearScheduler(BaseScheduler):
         Raises:
             ValueError: If n_steps is not positive.
         """
-        super().__init__(start_value)
+        super().__init__(_scalar_start(start_value))
         if n_steps <= 0:
             raise ValueError(f"n_steps must be positive, got {n_steps}")
 
@@ -604,7 +602,7 @@ class CosineScheduler(BaseScheduler):
         Raises:
             ValueError: If n_steps is not positive.
         """
-        super().__init__(start_value)
+        super().__init__(_scalar_start(start_value))
         if n_steps <= 0:
             raise ValueError(f"n_steps must be a positive integer, got {n_steps}")
 
@@ -711,7 +709,7 @@ class MultiStepScheduler(BaseScheduler):
         Raises:
             ValueError: If milestones are not positive or not strictly increasing.
         """
-        super().__init__(start_value)
+        super().__init__(_scalar_start(start_value))
         if not all(m > 0 for m in milestones):
             raise ValueError("Milestone steps must be positive integers.")
         if not all(
@@ -825,7 +823,7 @@ class WarmupScheduler(BaseScheduler):
                 The initial value will be main_scheduler.start_value * warmup_init_factor.
                 Defaults to 0.01.
         """
-        super().__init__(main_scheduler.start_value * warmup_init_factor)
+        super().__init__(_scalar_start(main_scheduler.start_value) * warmup_init_factor)
         self.main_scheduler = main_scheduler
         self.warmup_steps = warmup_steps
         self.warmup_init_factor = warmup_init_factor
