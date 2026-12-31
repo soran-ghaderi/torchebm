@@ -5,6 +5,14 @@ All notable changes to ∇ TorchEBM will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.6](https://github.com/soran-ghaderi/torchebm/compare/v0.9.5...v0.9.6) - 2026-12-31
+
+### Added
+
+- [`3983a2e`](https://github.com/soran-ghaderi/torchebm/commit/3983a2e8c47b3daaa6caac3f62f797927e7ed026) - accept a per-sample noise_scale tensor in LangevinDynamics
+- [`50e983a`](https://github.com/soran-ghaderi/torchebm/commit/50e983af82ef24dda166d4f0a882a2194f835877) - support tensor values in constant and custom schedulers
+- [`89ec1ae`](https://github.com/soran-ghaderi/torchebm/commit/89ec1ae62a5f0f35fe26743859f48b5d977c5964) - unify per-sample noise scaling across sde integrators
+
 ## [0.9.5](https://github.com/soran-ghaderi/torchebm/compare/v0.9.4...v0.9.5) - 2026-12-23
 
 ### Added

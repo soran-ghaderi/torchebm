@@ -40,7 +40,7 @@ class LangevinDynamics(BaseSampler):
     Update rule:
 
     \[
-    x_{t+1} = x_t - \eta \nabla_x U(x_t) + \sqrt{2\eta} \epsilon_t
+    x_{t+1} = x_t - \eta \nabla_x U(x_t) + \sigma_t \sqrt{2\eta} \epsilon_t
     \]
 
     Called as ``sampler(model, x, n_steps=...)``, the model giving
@@ -51,7 +51,9 @@ class LangevinDynamics(BaseSampler):
         model: Deprecated. Energy-based model sampled by `sample()`; construct
             without it and call ``sampler(model, x, ...)``.
         step_size: Step size for gradient descent. Float or `BaseScheduler`.
-        noise_scale: Scale of Gaussian noise injection. Float or `BaseScheduler`.
+        noise_scale: Gaussian noise scale \(\sigma_t\). A positive scalar,
+            a positive `(batch_size,)` tensor, or a `BaseScheduler` returning
+            a scalar or per-sample tensor at each step.
         decay: Damping coefficient (not supported).
         clamp: Optional (min, max) bounds applied to the state after every
             step. Standard stabilization for image-space EBMs (e.g. [-1, 1]).
@@ -77,11 +79,13 @@ class LangevinDynamics(BaseSampler):
         ```
     """
 
+    _per_sample_params = frozenset({"noise_scale"})
+
     def __init__(
         self,
         model: Optional[BaseModel] = None,
         step_size: Union[float, BaseScheduler] = 1e-3,
-        noise_scale: Union[float, BaseScheduler] = 1.0,
+        noise_scale: Union[float, torch.Tensor, BaseScheduler] = 1.0,
         decay: float = 0.0,
         clamp: Optional[Tuple[float, float]] = None,
         dtype: torch.dtype = torch.float32,
@@ -123,6 +127,7 @@ class LangevinDynamics(BaseSampler):
         `BaseSampler.forward` for the arguments."""
         score = self._model_fn(model, model_kwargs)
         self.reset_schedulers(model)
+        noise_scale = self._schedule_fn("noise_scale", x)
         trajectory = None
         if return_trajectory:
             trajectory = x.new_empty((x.shape[0], n_steps, *x.shape[1:]))
@@ -130,7 +135,7 @@ class LangevinDynamics(BaseSampler):
             x = self.integrator.step(
                 state={"x": x},
                 step_size=self.get_scheduled_value("step_size"),
-                noise_scale=self.get_scheduled_value("noise_scale"),
+                noise_scale=noise_scale(),
                 drift=score,
                 generator=generator,
             )["x"]
@@ -194,6 +199,7 @@ class LangevinDynamics(BaseSampler):
             self.reset_schedulers()
 
         x = self._init_state(x, dim, n_samples, generator)
+        noise_scale = self._schedule_fn("noise_scale", x)
         model_kwargs = self._prepare_model_kwargs(
             self._merge_condition(model_kwargs, y)
         )
@@ -227,7 +233,7 @@ class LangevinDynamics(BaseSampler):
                 x = self.integrator.step(
                     state=state,
                     step_size=self.get_scheduled_value("step_size"),
-                    noise_scale=self.get_scheduled_value("noise_scale"),
+                    noise_scale=noise_scale(),
                     drift=drift,
                     generator=generator,
                 )["x"]
